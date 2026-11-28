@@ -7308,6 +7308,7 @@ const statValue = { fontSize: 22, fontWeight: 800 };
 function ReceiptModal({ sale, onClose }) {
   const date = new Date(sale.time);
   const [contact, setContact] = useState(sale.phone || "");
+  const [sendOpen, setSendOpen] = useState(false);
 
   useEffect(() => {
     function onKey(e) { if (e.key === "Escape") onClose(); }
@@ -7354,106 +7355,88 @@ function ReceiptModal({ sale, onClose }) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 330, maxHeight: "100%", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)" }}
+        style={{ position: "relative", background: "#fff", borderRadius: 14, width: "100%", maxWidth: 300, maxHeight: "100%", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)" }}
       >
-        {/* Zona con scroll */}
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", position: "relative" }}>
-          <button
-            onClick={onClose}
-            title="Cerrar"
-            style={{ position: "sticky", top: 8, float: "right", marginRight: 8, marginBottom: -34, zIndex: 5, width: 28, height: 28, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.3)", background: "rgba(0,0,0,0.45)", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
-          >
-            <X size={15} />
-          </button>
+        <button
+          onClick={onClose}
+          title="Cerrar"
+          style={{ position: "absolute", top: 7, right: 7, zIndex: 5, width: 26, height: 26, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.3)", background: "rgba(0,0,0,0.4)", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
+        >
+          <X size={14} />
+        </button>
 
-          <div id="printable-receipt" style={{ fontFamily: "'Segoe UI', Arial, sans-serif", fontSize: 12.5, background: "#fff", color: "#1a130d" }}>
-            {/* Encabezado oscuro */}
-            <div style={{ background: `linear-gradient(160deg, ${DARK}, ${DARK2})`, padding: "16px 16px 14px", textAlign: "center", borderBottom: `3px solid ${ORANGE}` }}>
-              <div style={{ fontSize: 22, lineHeight: 1 }}>🍔🍗</div>
-              <div style={{ color: "#F7F0E4", fontWeight: 800, fontSize: 14.5, letterSpacing: 0.4, marginTop: 6 }}>{RESTAURANT_NAME}</div>
-              <div style={{ color: ORANGE, fontSize: 8.5, marginTop: 3, letterSpacing: 2.5, fontWeight: 700 }}>MASATEPE · MASAYA · NICARAGUA</div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
+          <div id="printable-receipt" style={{ fontFamily: "'Segoe UI', Arial, sans-serif", fontSize: 11.5, background: "#fff", color: "#1a130d" }}>
+            {/* Encabezado delgado */}
+            <div style={{ background: `linear-gradient(160deg, ${DARK}, ${DARK2})`, padding: "9px 38px 8px 12px", borderBottom: `2px solid ${ORANGE}` }}>
+              <div style={{ color: "#F7F0E4", fontWeight: 800, fontSize: 12.5, letterSpacing: 0.3 }}>🍔🍗 {RESTAURANT_NAME}</div>
+              <div style={{ color: ORANGE, fontSize: 8, marginTop: 2, letterSpacing: 2, fontWeight: 700 }}>MASATEPE · MASAYA · NICARAGUA</div>
             </div>
 
-            {/* Ticket + fecha */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 16px 6px", fontSize: 10.5, color: MUTED }}>
-              <span style={{ fontWeight: 800, color: DARK, letterSpacing: 0.5 }}>{sale.folio ? `TICKET #${String(sale.folio).padStart(5, "0")}` : "TICKET"}</span>
-              <span>{date.toLocaleString("es-NI", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+            {/* Ticket + fecha + referencia en 2 líneas */}
+            <div style={{ display: "flex", justifyContent: "space-between", padding: "7px 12px 2px", fontSize: 10, color: MUTED }}>
+              <span style={{ fontWeight: 800, color: DARK }}>{sale.folio ? `#${String(sale.folio).padStart(5, "0")}` : "TICKET"}</span>
+              <span>{date.toLocaleString("es-NI", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 12px 6px" }}>
+              <span style={{ fontWeight: 800, fontSize: 12.5 }}>{sale.ref}</span>
+              <span style={{ fontSize: 9, fontWeight: 800, color: "#fff", background: ORANGE, padding: "2px 8px", borderRadius: 20 }}>{typeLabel}</span>
             </div>
 
-            {/* Referencia */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 16px 8px" }}>
-              <span style={{ fontWeight: 800, fontSize: 14 }}>{sale.ref}</span>
-              <span style={{ fontSize: 9.5, fontWeight: 800, color: "#fff", background: ORANGE, padding: "3px 9px", borderRadius: 20, letterSpacing: 0.3 }}>{typeLabel}</span>
-            </div>
-
-            {/* Productos compactos */}
-            <div style={{ padding: "4px 16px 6px", borderTop: "1px dashed #E5D9C3" }}>
+            {/* Productos */}
+            <div style={{ padding: "3px 12px", borderTop: "1px dashed #E5D9C3" }}>
               {sale.items.map((it) => (
-                <div key={it.menuId} style={{ padding: "4px 0" }}>
-                  <div style={{ display: "flex", gap: 6, alignItems: "baseline" }}>
-                    <span style={{ fontWeight: 800, color: ORANGE, minWidth: 22 }}>{it.qty}×</span>
-                    <span style={{ flex: 1, fontWeight: 600, lineHeight: 1.25 }}>{it.name}</span>
+                <div key={it.menuId} style={{ padding: "2px 0" }}>
+                  <div style={{ display: "flex", gap: 5, alignItems: "baseline" }}>
+                    <span style={{ fontWeight: 800, color: ORANGE, minWidth: 20 }}>{it.qty}×</span>
+                    <span style={{ flex: 1, fontWeight: 600, lineHeight: 1.2 }}>{it.name}</span>
                     <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{money(it.price * it.qty)}</span>
                   </div>
-                  {it.notes && <div style={{ fontSize: 10, color: "#C1531F", fontStyle: "italic", paddingLeft: 28 }}>↳ {it.notes}</div>}
+                  {it.notes && <div style={{ fontSize: 9.5, color: "#C1531F", fontStyle: "italic", paddingLeft: 25 }}>↳ {it.notes}</div>}
                 </div>
               ))}
             </div>
 
             {/* Totales */}
-            <div style={{ padding: "6px 16px 0", borderTop: "1px dashed #E5D9C3" }}>
-              {(sale.discountAmount > 0 || sale.tip > 0) && (
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: MUTED, padding: "2px 0" }}>
-                  <span>Subtotal</span><span>{money(sale.subtotal || sale.total)}</span>
-                </div>
-              )}
+            <div style={{ padding: "4px 12px 0", borderTop: "1px dashed #E5D9C3" }}>
               {sale.discountAmount > 0 && (
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "#D1453A", fontWeight: 700, padding: "2px 0" }}>
-                  <span>🏷️ Descuento ({sale.discountLabel})</span><span>-{money(sale.discountAmount)}</span>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, color: "#D1453A", fontWeight: 700 }}>
+                  <span>Subtotal {money(sale.subtotal)} · 🏷️ Desc. ({sale.discountLabel})</span><span>-{money(sale.discountAmount)}</span>
                 </div>
               )}
-              <div style={{ background: `linear-gradient(135deg, ${DARK}, ${DARK2})`, borderRadius: 10, padding: "10px 14px", margin: "8px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ color: ORANGE, fontWeight: 800, fontSize: 11, letterSpacing: 2 }}>TOTAL</span>
-                <span style={{ color: "#fff", fontWeight: 800, fontSize: 21 }}>{money(sale.total)}</span>
+              <div style={{ background: `linear-gradient(135deg, ${DARK}, ${DARK2})`, borderRadius: 8, padding: "7px 12px", margin: "5px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ color: ORANGE, fontWeight: 800, fontSize: 10, letterSpacing: 2 }}>TOTAL</span>
+                <span style={{ color: "#fff", fontWeight: 800, fontSize: 18 }}>{money(sale.total)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 11, padding: "2px 0 4px" }}>
-                <span style={{ color: MUTED }}>Forma de pago</span>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, paddingBottom: 3 }}>
+                <span style={{ color: MUTED }}>Pago{sale.tip > 0 ? ` · 🙌 Propina ${money(sale.tip)}` : ""}</span>
                 <span style={{ fontWeight: 800 }}>{methodLabel(sale)}</span>
               </div>
-              {sale.tip > 0 && (
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#2E7D32", fontWeight: 700, padding: "0 0 4px" }}>
-                  <span>🙌 Propina</span><span>{money(sale.tip)}</span>
-                </div>
-              )}
             </div>
 
-            {/* Pie corto */}
-            <div style={{ textAlign: "center", padding: "10px 16px 14px" }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: "#D1453A" }}>¡Gracias por su compra! 🙏</div>
-              <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px dashed #E5D9C3" }}>
-                <span style={{ fontSize: 13 }}>🍴🥄</span>{" "}
-                <span style={{ fontWeight: 800, fontSize: 11.5, color: ORANGE }}>El Sabor de lo Nuestro</span>
-                <span style={{ fontSize: 8.5, color: MUTED, letterSpacing: 2.5, fontWeight: 700 }}> · MASATEPE</span>
-              </div>
+            <div style={{ textAlign: "center", padding: "5px 12px 9px", fontSize: 10, color: MUTED, borderTop: "1px dashed #E5D9C3", marginTop: 3 }}>
+              <strong style={{ color: "#D1453A" }}>¡Gracias por su compra!</strong> · 🍴🥄 <strong style={{ color: ORANGE }}>El Sabor de lo Nuestro</strong>
             </div>
           </div>
 
-          {/* Enviar (una sola fila) */}
-          <div style={{ display: "flex", gap: 6, padding: "10px 12px", background: "#FBF6EC", borderTop: "1px solid #eee" }}>
-            <input
-              placeholder="WhatsApp o correo"
-              value={contact}
-              onChange={(e) => setContact(e.target.value)}
-              style={{ flex: 1, minWidth: 0, padding: 8, borderRadius: 8, border: "1px solid #E5D9C3", fontSize: 12, boxSizing: "border-box" }}
-            />
-            <button onClick={sendWhatsapp} title="Enviar por WhatsApp" style={{ padding: "0 12px", borderRadius: 8, border: "none", background: "#25D366", color: "#fff", fontWeight: 800, fontSize: 11.5, cursor: "pointer" }}>WhatsApp</button>
-            <button onClick={sendEmail} title="Enviar por correo" style={{ padding: "0 12px", borderRadius: 8, border: "none", background: DARK, color: "#fff", fontWeight: 800, fontSize: 11.5, cursor: "pointer" }}>Correo</button>
-          </div>
+          {sendOpen && (
+            <div style={{ display: "flex", gap: 5, padding: "8px 10px", background: "#FBF6EC", borderTop: "1px solid #eee" }}>
+              <input
+                placeholder="WhatsApp o correo"
+                value={contact}
+                onChange={(e) => setContact(e.target.value)}
+                style={{ flex: 1, minWidth: 0, padding: 7, borderRadius: 7, border: "1px solid #E5D9C3", fontSize: 12, boxSizing: "border-box" }}
+              />
+              <button onClick={sendWhatsapp} style={{ padding: "0 10px", borderRadius: 7, border: "none", background: "#25D366", color: "#fff", fontWeight: 800, fontSize: 11, cursor: "pointer" }}>WhatsApp</button>
+              <button onClick={sendEmail} style={{ padding: "0 10px", borderRadius: 7, border: "none", background: DARK, color: "#fff", fontWeight: 800, fontSize: 11, cursor: "pointer" }}>Correo</button>
+            </div>
+          )}
         </div>
 
-        {/* Botones fijos abajo */}
-        <div style={{ display: "flex", gap: 8, padding: 10, borderTop: "1px solid #eee", background: "#fff", flexShrink: 0 }}>
-          <button onClick={onClose} style={{ flex: 1, padding: 11, borderRadius: 10, border: "1px solid #E5D9C3", background: "#fff", cursor: "pointer", fontWeight: 700 }}>Cerrar</button>
+        {/* Botones fijos */}
+        <div style={{ display: "flex", gap: 6, padding: 8, borderTop: "1px solid #eee", background: "#fff", flexShrink: 0 }}>
+          <button onClick={onClose} style={{ flex: 1, padding: 9, borderRadius: 9, border: "1px solid #E5D9C3", background: "#fff", cursor: "pointer", fontWeight: 700, fontSize: 12 }}>Cerrar</button>
+          <button onClick={() => setSendOpen((s) => !s)} style={{ flex: 1, padding: 9, borderRadius: 9, border: "1px solid #E5D9C3", background: sendOpen ? "#FBF6EC" : "#fff", cursor: "pointer", fontWeight: 700, fontSize: 12 }}>📤 Enviar</button>
           <button
             onClick={() => {
               const content = document.getElementById("printable-receipt").outerHTML;
@@ -7467,11 +7450,235 @@ function ReceiptModal({ sale, onClose }) {
               w.focus();
               w.print();
             }}
-            style={{ flex: 1.2, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 10, border: "none", background: `linear-gradient(135deg, #D1453A, ${ORANGE})`, color: "#fff", fontWeight: 800, cursor: "pointer" }}
+            style={{ flex: 1.2, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, padding: 9, borderRadius: 9, border: "none", background: `linear-gradient(135deg, #D1453A, ${ORANGE})`, color: "#fff", fontWeight: 800, cursor: "pointer", fontSize: 12 }}
           >
-            <Printer size={16} /> Imprimir
+            <Printer size={14} /> Imprimir
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function CuentaCard({ o, onCharge }) {
+  const [method, setMethod] = useState("Efectivo");
+  const [bank, setBank] = useState("");
+  const [fiadoPerson, setFiadoPerson] = useState("");
+  const [panel, setPanel] = useState(null);
+  const [discType, setDiscType] = useState("percent");
+  const [discVal, setDiscVal] = useState("");
+  const [tip, setTip] = useState("");
+  const [cashGiven, setCashGiven] = useState("");
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [evenN, setEvenN] = useState(0);
+
+  const DARK = "#1a130d";
+  const DARK2 = "#2a1f16";
+  const GOLD = "#12A100";
+  const EMBER = "#D1453A";
+  const AMBER = "#E8862E";
+  const BLUE = "#3E7FD9";
+  const TEXT = "#000000";
+  const MUTED = "#5C7A3D";
+  const LINE = "rgba(18,161,0,0.18)";
+
+  const subtotal = orderTotal(o.items);
+  const isSplitting = panel === "dividir";
+  const chargeItems = isSplitting ? o.items.filter((it) => selectedIds.includes(it.menuId)) : o.items;
+  const chargeTotal = orderTotal(chargeItems);
+  const dv = Number(discVal) || 0;
+  const disc = !isSplitting && dv > 0 ? { type: discType, value: dv } : null;
+  const discountAmt = disc ? (discType === "percent" ? Math.round(subtotal * (dv / 100)) : Math.min(dv, subtotal)) : 0;
+  const finalTotal = isSplitting ? chargeTotal : Math.max(0, subtotal - discountAmt);
+  const tipAmt = isSplitting ? 0 : (Number(tip) || 0);
+  const dueTotal = finalTotal + tipAmt;
+  const needsBank = method === "Tarjeta" || method === "Transferencia";
+  const blocked = (needsBank && !bank) || (method === "Fiado" && !fiadoPerson.trim()) || (isSplitting && selectedIds.length === 0);
+  const cashNum = cashGiven === "" ? null : Number(cashGiven);
+  const change = cashNum === null ? null : cashNum - dueTotal;
+  const itemCount = o.items.reduce((s, it) => s + it.qty, 0);
+  const accent = o.kind === "table" ? "#E8846B" : (o.type === "pickup" ? AMBER : BLUE);
+  const icon = o.kind === "table" ? "🍽️" : (o.type === "pickup" ? "🥡" : "🛵");
+  const canSplit = o.kind === "table" && o.items.length > 1;
+
+  const chip = (active, color) => ({
+    padding: "4px 9px", borderRadius: 20, cursor: "pointer", fontWeight: 800, fontSize: 10.5,
+    border: active ? `1.5px solid ${color}` : `1px solid ${LINE}`,
+    background: active ? `${color}1F` : "#fff",
+    color: active ? color : MUTED,
+  });
+  const fieldStyle = { padding: 7, borderRadius: 8, border: `1px solid ${LINE}`, background: "#fff", color: TEXT, fontSize: 12.5, fontFamily: "inherit", boxSizing: "border-box" };
+
+  function togglePanel(id) {
+    setPanel(panel === id ? null : id);
+    if (id === "dividir") setSelectedIds([]);
+    if (id === "partes") setEvenN(0);
+  }
+  function toggleItem(menuId) {
+    setSelectedIds((cur) => (cur.includes(menuId) ? cur.filter((x) => x !== menuId) : [...cur, menuId]));
+  }
+  function charge() {
+    if (blocked) return;
+    playChaChing();
+    if (isSplitting) {
+      onCharge(o.kind, o.id, method, null, null, selectedIds, bank, fiadoPerson);
+      setSelectedIds([]); setPanel(null); setCashGiven("");
+    } else {
+      onCharge(o.kind, o.id, method, disc, tip, undefined, bank, fiadoPerson);
+    }
+  }
+
+  const tools = [
+    ...(canSplit ? [{ id: "dividir", label: "✂️ Dividir", color: BLUE }, { id: "partes", label: "🧮 Partes", color: "#9C63D8" }] : []),
+    { id: "desc", label: dv > 0 ? "🏷️ Desc. ✓" : "🏷️ Desc.", color: EMBER },
+    { id: "propina", label: Number(tip) > 0 ? "🙌 Propina ✓" : "🙌 Propina", color: GOLD },
+  ];
+
+  const payOptions = [{ id: "Efectivo", icon: "💵" }, { id: "Tarjeta", icon: "💳" }, { id: "Transferencia", icon: "🏦", short: "Transf." }, { id: "Fiado", icon: "📓" }];
+  const quick = [dueTotal, 100, 200, 500, 1000].filter((v, i, a) => a.indexOf(v) === i && v >= dueTotal && v > 0).slice(0, 4);
+
+  let btnLabel;
+  if (needsBank && !bank) btnLabel = "Selecciona el banco";
+  else if (method === "Fiado" && !fiadoPerson.trim()) btnLabel = "Escribí a nombre de quién";
+  else if (isSplitting && selectedIds.length === 0) btnLabel = "Selecciona productos";
+  else if (isSplitting) btnLabel = `✂️ Cobrar seleccionados · ${money(chargeTotal)}`;
+  else if (method === "Fiado") btnLabel = `📓 Dejar fiado · ${money(dueTotal)}`;
+  else btnLabel = `✓ Cobrar ${money(dueTotal)}`;
+
+  return (
+    <div style={{ background: "#FBF7EA", border: `1px solid ${LINE}`, borderRadius: 14, overflow: "hidden", boxShadow: "0 8px 20px rgba(0,0,0,0.12)", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
+      {/* Encabezado delgado con el total a la vista */}
+      <div style={{ background: `linear-gradient(160deg, ${DARK}, ${DARK2})`, borderBottom: `2px solid ${accent}`, padding: "8px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+          <span style={{ fontSize: 14 }}>{icon}</span>
+          <span style={{ color: "#F7F0E4", fontWeight: 800, fontSize: 13.5 }}>{o.label}</span>
+          <span style={{ background: accent, color: "#fff", fontSize: 9.5, fontWeight: 800, padding: "2px 8px", borderRadius: 20 }}>{itemCount}</span>
+        </div>
+        <span style={{ color: "#fff", fontWeight: 800, fontSize: 17 }}>{money(dueTotal)}</span>
+      </div>
+
+      <div style={{ padding: 10 }}>
+        {/* Productos */}
+        <div style={{ maxHeight: 96, overflowY: "auto", marginBottom: 6 }}>
+          {o.items.map((it) => (
+            <div key={it.menuId} style={{ display: "flex", alignItems: "baseline", gap: 5, padding: "2px 0", fontSize: 11.5, color: TEXT }}>
+              {isSplitting && <input type="checkbox" checked={selectedIds.includes(it.menuId)} onChange={() => toggleItem(it.menuId)} />}
+              <span style={{ fontWeight: 800, color: AMBER, minWidth: 20 }}>{it.qty}×</span>
+              <span style={{ flex: 1, fontWeight: 600, lineHeight: 1.2 }}>{it.name}</span>
+              <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{money(it.price * it.qty)}</span>
+            </div>
+          ))}
+        </div>
+
+        {(discountAmt > 0 || tipAmt > 0) && (
+          <div style={{ fontSize: 10, color: MUTED, marginBottom: 5 }}>
+            Subtotal {money(subtotal)}{discountAmt > 0 ? ` · desc. -${money(discountAmt)}` : ""}{tipAmt > 0 ? ` · propina +${money(tipAmt)}` : ""}
+          </div>
+        )}
+
+        {/* Herramientas */}
+        <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: panel ? 6 : 8 }}>
+          {tools.map((t) => (
+            <button key={t.id} onClick={() => togglePanel(t.id)} style={chip(panel === t.id, t.color)}>{t.label}</button>
+          ))}
+        </div>
+
+        {panel === "desc" && (
+          <div style={{ display: "flex", gap: 5, marginBottom: 8 }}>
+            <select value={discType} onChange={(e) => setDiscType(e.target.value)} style={{ ...fieldStyle, maxWidth: 66 }}>
+              <option value="percent">%</option>
+              <option value="amount">C$</option>
+            </select>
+            <input type="number" placeholder="0" value={discVal} onChange={(e) => setDiscVal(e.target.value)} style={{ ...fieldStyle, flex: 1, minWidth: 0 }} />
+          </div>
+        )}
+        {panel === "propina" && (
+          <input type="number" placeholder="Monto de propina" value={tip} onChange={(e) => setTip(e.target.value)} style={{ ...fieldStyle, width: "100%", marginBottom: 8 }} />
+        )}
+        {panel === "dividir" && (
+          <div style={{ background: "rgba(62,127,217,0.08)", border: `1px solid ${BLUE}55`, borderRadius: 9, padding: 8, marginBottom: 8, fontSize: 11 }}>
+            <div style={{ display: "flex", gap: 5, marginBottom: 5 }}>
+              <button onClick={() => setSelectedIds(o.items.map((it) => it.menuId))} style={chip(false, BLUE)}>Todo</button>
+              <button onClick={() => setSelectedIds([])} style={chip(false, MUTED)}>Limpiar</button>
+            </div>
+            <div style={{ color: TEXT }}>
+              Seleccionado: <strong>{money(chargeTotal)}</strong>
+              {selectedIds.length > 0 && selectedIds.length < o.items.length && <span style={{ color: MUTED }}> · pendiente {money(subtotal - chargeTotal)}</span>}
+            </div>
+          </div>
+        )}
+        {panel === "partes" && (
+          <div style={{ background: "rgba(156,99,216,0.08)", border: "1px solid #9C63D855", borderRadius: 9, padding: 8, marginBottom: 8, display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+            {[2, 3, 4, 5, 6].map((n) => (
+              <button key={n} onClick={() => setEvenN(n)} style={{ ...chip(evenN === n, "#9C63D8"), width: 28, height: 28, padding: 0, borderRadius: "50%" }}>{n}</button>
+            ))}
+            {evenN > 0 && <span style={{ fontSize: 11.5, color: TEXT }}>c/u <strong>{money(dueTotal / evenN)}</strong></span>}
+          </div>
+        )}
+
+        {/* Método de pago */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 5, marginBottom: 7 }}>
+          {payOptions.map((opt) => {
+            const on = method === opt.id;
+            const c = opt.id === "Fiado" ? AMBER : GOLD;
+            return (
+              <button key={opt.id} onClick={() => setMethod(opt.id)} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 3, padding: "6px 2px", borderRadius: 9, cursor: "pointer", border: on ? `2px solid ${c}` : `1px solid ${LINE}`, background: on ? `${c}1F` : "#fff" }}>
+                <span style={{ fontSize: 13 }}>{opt.icon}</span>
+                <span style={{ fontSize: 9, fontWeight: 800, color: on ? c : TEXT }}>{opt.short || opt.id}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {needsBank && (
+          <div style={{ display: "flex", gap: 5, marginBottom: 7 }}>
+            {["BAC", "Lafise", "BanPro"].map((bk) => (
+              <button key={bk} onClick={() => setBank(bk)} style={{ ...chip(bank === bk, GOLD), flex: 1 }}>🏦 {bk}</button>
+            ))}
+          </div>
+        )}
+
+        {method === "Fiado" && (
+          <input placeholder="¿A nombre de quién queda fiado?" value={fiadoPerson} onChange={(e) => setFiadoPerson(e.target.value)} style={{ ...fieldStyle, width: "100%", marginBottom: 7, borderColor: AMBER }} />
+        )}
+
+        {method === "Efectivo" && (
+          <div style={{ marginBottom: 7 }}>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 5 }}>
+              {quick.map((v) => (
+                <button key={v} onClick={() => setCashGiven(String(v))} style={chip(cashNum === v, GOLD)}>{v === dueTotal ? "✓ Exacto" : money(v)}</button>
+              ))}
+            </div>
+            <div style={{ display: "flex", gap: 6, alignItems: "stretch" }}>
+              <input type="number" inputMode="decimal" placeholder="Paga con..." value={cashGiven} onChange={(e) => setCashGiven(e.target.value)} style={{ ...fieldStyle, flex: 1, minWidth: 0, fontWeight: 700 }} />
+              {change !== null && (
+                <div style={{ minWidth: 92, textAlign: "center", padding: "3px 8px", borderRadius: 8, color: "#fff", fontWeight: 800, background: change >= 0 ? "linear-gradient(135deg, #34D399, #059669)" : "linear-gradient(135deg, #C0392B, #DC2626)" }}>
+                  <div style={{ fontSize: 8.5, opacity: 0.9, letterSpacing: 1 }}>{change >= 0 ? "VUELTO" : "FALTA"}</div>
+                  <div style={{ fontSize: 14 }}>{money(Math.abs(change))}</div>
+                </div>
+              )}
+            </div>
+            {change !== null && change > 0 && (
+              <div style={{ fontSize: 10, color: MUTED, marginTop: 4 }}>
+                Entregar: {changeBreakdown(change).map((b) => `${b.count}× ${money(b.denom)}`).join(" · ")}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Cobrar */}
+        <button
+          disabled={blocked}
+          onClick={charge}
+          style={{
+            width: "100%", padding: 11, border: "none", borderRadius: 11, color: "#fff", fontWeight: 800, fontSize: 13.5,
+            cursor: blocked ? "not-allowed" : "pointer",
+            background: blocked ? "rgba(18,161,0,0.12)" : isSplitting ? `linear-gradient(135deg, ${BLUE}, #2A5FB0)` : method === "Fiado" ? `linear-gradient(135deg, ${AMBER}, ${EMBER})` : `linear-gradient(135deg, ${EMBER}, ${AMBER})`,
+            boxShadow: blocked ? "none" : "0 6px 16px rgba(193,39,45,0.28)",
+          }}
+        >
+          {btnLabel}
+        </button>
       </div>
     </div>
   );
