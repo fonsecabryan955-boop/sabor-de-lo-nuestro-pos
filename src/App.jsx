@@ -7308,13 +7308,6 @@ const statValue = { fontSize: 22, fontWeight: 800 };
 function ReceiptModal({ sale, onClose }) {
   const date = new Date(sale.time);
   const [contact, setContact] = useState(sale.phone || "");
-  const [sendOpen, setSendOpen] = useState(false);
-
-  useEffect(() => {
-    function onKey(e) { if (e.key === "Escape") onClose(); }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const receiptText = [
     RESTAURANT_NAME,
@@ -7342,124 +7335,137 @@ function ReceiptModal({ sale, onClose }) {
     window.open(url, "_blank");
   }
 
-  const DARK = "#1a130d";
-  const DARK2 = "#2a1f16";
-  const ORANGE = "#E8862E";
-  const MUTED = "#8a7a63";
-  const typeLabel = sale.kind === "delivery" ? "🛵 Delivery" : sale.kind === "encargo" ? "📅 Encargo" : "🍽️ Mesa";
-
   return (
     <div
       onClick={onClose}
-      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 8, boxSizing: "border-box" }}
+      style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 12 }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ position: "relative", background: "#fff", borderRadius: 14, width: "100%", maxWidth: 300, maxHeight: "100%", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)" }}
+        style={{ background: "#fff", borderRadius: 12, width: "100%", maxWidth: 320, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" }}
       >
-        <button
-          onClick={onClose}
-          title="Cerrar"
-          style={{ position: "absolute", top: 7, right: 7, zIndex: 5, width: 26, height: 26, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.3)", background: "rgba(0,0,0,0.4)", color: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}
-        >
-          <X size={14} />
-        </button>
+        {/* Barra superior fija con X */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", borderBottom: "1px solid #eee", flexShrink: 0, background: "#fff" }}>
+          <span style={{ fontSize: 12, fontWeight: 800, color: "#8a7a63", letterSpacing: 1 }}>🧾 RECIBO</span>
+          <button
+            onClick={onClose}
+            title="Cerrar"
+            style={{ width: 30, height: 30, borderRadius: "50%", border: "1px solid #E5D9C3", background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: "#000" }}
+          >
+            <X size={16} />
+          </button>
+        </div>
 
+        {/* Zona con scroll interno */}
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
-          <div id="printable-receipt" style={{ fontFamily: "'Segoe UI', Arial, sans-serif", fontSize: 11.5, background: "#fff", color: "#1a130d" }}>
-            {/* Encabezado delgado */}
-            <div style={{ background: `linear-gradient(160deg, ${DARK}, ${DARK2})`, padding: "9px 38px 8px 12px", borderBottom: `2px solid ${ORANGE}` }}>
-              <div style={{ color: "#F7F0E4", fontWeight: 800, fontSize: 12.5, letterSpacing: 0.3 }}>🍔🍗 {RESTAURANT_NAME}</div>
-              <div style={{ color: ORANGE, fontSize: 8, marginTop: 2, letterSpacing: 2, fontWeight: 700 }}>MASATEPE · MASAYA · NICARAGUA</div>
+          <div id="printable-receipt" style={{ padding: 0, fontFamily: "'Courier New', monospace", fontSize: 13, background: "#fff" }}>
+            <div style={{ background: "linear-gradient(135deg, #D1453A, #E8862E)", padding: "18px 16px 14px", textAlign: "center" }}>
+              <div style={{ fontSize: 26, marginBottom: 2 }}>🍔🍗</div>
+              <div style={{ color: "#fff", fontWeight: 800, fontSize: 16, letterSpacing: 0.5, textShadow: "0 1px 2px rgba(0,0,0,0.2)" }}>{RESTAURANT_NAME}</div>
+              <div style={{ color: "#FFF3E0", fontSize: 10, marginTop: 3, letterSpacing: 0.5 }}>MASATEPE · MASAYA · NICARAGUA</div>
+              {sale.folio && <div style={{ color: "#fff", fontSize: 11, marginTop: 6, fontWeight: 800, background: "rgba(0,0,0,0.2)", display: "inline-block", padding: "2px 12px", borderRadius: 20 }}>TICKET #{String(sale.folio).padStart(5, "0")}</div>}
             </div>
-
-            {/* Ticket + fecha + referencia en 2 líneas */}
-            <div style={{ display: "flex", justifyContent: "space-between", padding: "7px 12px 2px", fontSize: 10, color: MUTED }}>
-              <span style={{ fontWeight: 800, color: DARK }}>{sale.folio ? `#${String(sale.folio).padStart(5, "0")}` : "TICKET"}</span>
-              <span>{date.toLocaleString("es-NI", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 12px 6px" }}>
-              <span style={{ fontWeight: 800, fontSize: 12.5 }}>{sale.ref}</span>
-              <span style={{ fontSize: 9, fontWeight: 800, color: "#fff", background: ORANGE, padding: "2px 8px", borderRadius: 20 }}>{typeLabel}</span>
-            </div>
-
-            {/* Productos */}
-            <div style={{ padding: "3px 12px", borderTop: "1px dashed #E5D9C3" }}>
-              {sale.items.map((it) => (
-                <div key={it.menuId} style={{ padding: "2px 0" }}>
-                  <div style={{ display: "flex", gap: 5, alignItems: "baseline" }}>
-                    <span style={{ fontWeight: 800, color: ORANGE, minWidth: 20 }}>{it.qty}×</span>
-                    <span style={{ flex: 1, fontWeight: 600, lineHeight: 1.2 }}>{it.name}</span>
-                    <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{money(it.price * it.qty)}</span>
+            <div style={{ padding: "14px 16px 0" }}>
+              <div style={{ textAlign: "center", fontSize: 11, color: "#666", marginBottom: 10 }}>{date.toLocaleString("es-NI", { dateStyle: "long", timeStyle: "short" })}</div>
+              <div style={{ borderTop: "2px dashed #E5D9C3", margin: "6px 0 10px" }} />
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <span style={{ fontWeight: 800, fontSize: 14 }}>{sale.ref}</span>
+                <span style={{ fontSize: 10, fontWeight: 700, color: "#fff", background: sale.kind === "delivery" ? "#2E7D32" : "#C1531F", padding: "3px 8px", borderRadius: 20 }}>
+                  {sale.kind === "delivery" ? "🛵 DELIVERY" : "🍽️ MESA"}
+                </span>
+              </div>
+              <div style={{ display: "flex", fontSize: 10, color: "#8a7a63", fontWeight: 800, marginBottom: 6, borderBottom: "1px solid #EEE", paddingBottom: 4 }}>
+                <span style={{ flex: 1 }}>PRODUCTO</span>
+                <span style={{ width: 30, textAlign: "center" }}>CANT</span>
+                <span style={{ width: 65, textAlign: "right" }}>SUBTOTAL</span>
+              </div>
+              {sale.items.map((it, idx) => (
+                <div key={String(it.menuId) + "-" + idx} style={{ marginBottom: 6 }}>
+                  <div style={{ display: "flex" }}>
+                    <span style={{ flex: 1, fontWeight: 600 }}>{it.name}</span>
+                    <span style={{ width: 30, textAlign: "center" }}>{it.qty}</span>
+                    <span style={{ width: 65, textAlign: "right", fontWeight: 700 }}>{money(it.price * it.qty)}</span>
                   </div>
-                  {it.notes && <div style={{ fontSize: 9.5, color: "#C1531F", fontStyle: "italic", paddingLeft: 25 }}>↳ {it.notes}</div>}
+                  {it.notes && <div style={{ fontSize: 10, color: "#C1531F", fontStyle: "italic" }}>↳ {it.notes}</div>}
                 </div>
               ))}
-            </div>
-
-            {/* Totales */}
-            <div style={{ padding: "4px 12px 0", borderTop: "1px dashed #E5D9C3" }}>
+              <div style={{ borderTop: "1px dashed #E5D9C3", margin: "10px 0 8px" }} />
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#8a7a63" }}>
+                <span>Subtotal</span><span>{money(sale.subtotal || sale.total)}</span>
+              </div>
               {sale.discountAmount > 0 && (
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, color: "#D1453A", fontWeight: 700 }}>
-                  <span>Subtotal {money(sale.subtotal)} · 🏷️ Desc. ({sale.discountLabel})</span><span>-{money(sale.discountAmount)}</span>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#D1453A", fontWeight: 700 }}>
+                  <span>🏷️ Descuento ({sale.discountLabel})</span><span>-{money(sale.discountAmount)}</span>
                 </div>
               )}
-              <div style={{ background: `linear-gradient(135deg, ${DARK}, ${DARK2})`, borderRadius: 8, padding: "7px 12px", margin: "5px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ color: ORANGE, fontWeight: 800, fontSize: 10, letterSpacing: 2 }}>TOTAL</span>
-                <span style={{ color: "#fff", fontWeight: 800, fontSize: 18 }}>{money(sale.total)}</span>
+              <div style={{ background: "#000000", borderRadius: 8, padding: "10px 14px", margin: "8px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <span style={{ color: "#12A100", fontWeight: 700, fontSize: 12, letterSpacing: 1 }}>TOTAL</span>
+                <span style={{ color: "#fff", fontWeight: 800, fontSize: 20 }}>{money(sale.total)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, paddingBottom: 3 }}>
-                <span style={{ color: MUTED }}>Pago{sale.tip > 0 ? ` · 🙌 Propina ${money(sale.tip)}` : ""}</span>
-                <span style={{ fontWeight: 800 }}>{methodLabel(sale)}</span>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, background: "#FFF3E0", padding: "6px 10px", borderRadius: 6, border: "1px solid #12A100" }}>
+                <span>💳 Forma de pago</span><span style={{ fontWeight: 800 }}>{methodLabel(sale)}</span>
               </div>
+              {sale.tip > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginTop: 6, color: "#2E7D32", fontWeight: 700 }}>
+                  <span>🙌 Propina</span><span>{money(sale.tip)}</span>
+                </div>
+              )}
             </div>
-
-            <div style={{ textAlign: "center", padding: "5px 12px 9px", fontSize: 10, color: MUTED, borderTop: "1px dashed #E5D9C3", marginTop: 3 }}>
-              <strong style={{ color: "#D1453A" }}>¡Gracias por su compra!</strong> · 🍴🥄 <strong style={{ color: ORANGE }}>El Sabor de lo Nuestro</strong>
+            <div style={{ textAlign: "center", padding: "16px 16px 18px" }}>
+              <div style={{ borderTop: "2px dashed #E5D9C3", marginBottom: 12 }} />
+              <div style={{ fontSize: 13, fontWeight: 800, color: "#D1453A" }}>¡Gracias por su compra! 🙏</div>
+              <div style={{ fontSize: 10, color: "#8a7a63", marginTop: 3 }}>Vuelva pronto — le esperamos con gusto</div>
+              <div style={{ fontSize: 16, marginTop: 8, letterSpacing: 3 }}>🌿 🍔 🌿</div>
+              <div style={{ textAlign: "center", marginTop: 16, paddingTop: 14, borderTop: "2px dashed #ccc" }}>
+                <div style={{ fontSize: 26, lineHeight: 1 }}>🍴🥄</div>
+                <div style={{ fontWeight: 800, fontSize: 15, color: "#E8862E", letterSpacing: 0.5, marginTop: 6 }}>El Sabor de lo Nuestro</div>
+                <div style={{ fontSize: 10, color: "#8a7a63", letterSpacing: 3, marginTop: 2, fontWeight: 700 }}>MASATEPE</div>
+              </div>
             </div>
           </div>
 
-          {sendOpen && (
-            <div style={{ display: "flex", gap: 5, padding: "8px 10px", background: "#FBF6EC", borderTop: "1px solid #eee" }}>
-              <input
-                placeholder="WhatsApp o correo"
-                value={contact}
-                onChange={(e) => setContact(e.target.value)}
-                style={{ flex: 1, minWidth: 0, padding: 7, borderRadius: 7, border: "1px solid #E5D9C3", fontSize: 12, boxSizing: "border-box" }}
-              />
-              <button onClick={sendWhatsapp} style={{ padding: "0 10px", borderRadius: 7, border: "none", background: "#25D366", color: "#fff", fontWeight: 800, fontSize: 11, cursor: "pointer" }}>WhatsApp</button>
-              <button onClick={sendEmail} style={{ padding: "0 10px", borderRadius: 7, border: "none", background: DARK, color: "#fff", fontWeight: 800, fontSize: 11, cursor: "pointer" }}>Correo</button>
+          <div style={{ padding: "0 12px 12px" }}>
+            <input
+              placeholder="Número WhatsApp o correo (opcional)"
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              style={{ width: "100%", padding: 9, borderRadius: 6, border: "1px solid #E5D9C3", fontSize: 13, boxSizing: "border-box", marginBottom: 8 }}
+            />
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={sendWhatsapp} style={{ flex: 1, padding: 9, borderRadius: 8, border: "none", background: "#25D366", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
+                WhatsApp
+              </button>
+              <button onClick={sendEmail} style={{ flex: 1, padding: 9, borderRadius: 8, border: "none", background: "#000000", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
+                Correo
+              </button>
             </div>
-          )}
+          </div>
         </div>
 
-        {/* Botones fijos */}
-        <div style={{ display: "flex", gap: 6, padding: 8, borderTop: "1px solid #eee", background: "#fff", flexShrink: 0 }}>
-          <button onClick={onClose} style={{ flex: 1, padding: 9, borderRadius: 9, border: "1px solid #E5D9C3", background: "#fff", cursor: "pointer", fontWeight: 700, fontSize: 12 }}>Cerrar</button>
-          <button onClick={() => setSendOpen((s) => !s)} style={{ flex: 1, padding: 9, borderRadius: 9, border: "1px solid #E5D9C3", background: sendOpen ? "#FBF6EC" : "#fff", cursor: "pointer", fontWeight: 700, fontSize: 12 }}>📤 Enviar</button>
+        {/* Botones fijos abajo: siempre visibles */}
+        <div style={{ display: "flex", gap: 8, padding: 12, borderTop: "1px solid #eee", flexShrink: 0, background: "#fff" }}>
+          <button onClick={onClose} style={{ flex: 1, padding: 12, borderRadius: 8, border: "1px solid #E5D9C3", background: "#fff", cursor: "pointer", fontWeight: 700 }}>Cerrar</button>
           <button
             onClick={() => {
               const content = document.getElementById("printable-receipt").outerHTML;
               const w = window.open("", "_blank", "width=320,height=600");
               w.document.write(`<html><head><title>Recibo</title><style>
-                @page { size: 80mm auto; margin: 3mm; }
-                body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; margin: 0; }
-                * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                @page { size: 80mm auto; margin: 4mm; }
+                body { font-family: monospace; font-size: 12px; }
               </style></head><body>${content}</body></html>`);
               w.document.close();
               w.focus();
               w.print();
             }}
-            style={{ flex: 1.2, display: "flex", alignItems: "center", justifyContent: "center", gap: 5, padding: 9, borderRadius: 9, border: "none", background: `linear-gradient(135deg, #D1453A, ${ORANGE})`, color: "#fff", fontWeight: 800, cursor: "pointer", fontSize: 12 }}
+            style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 12, borderRadius: 8, border: "none", background: "#D1453A", color: "#fff", fontWeight: 700, cursor: "pointer" }}
           >
-            <Printer size={14} /> Imprimir
+            <Printer size={16} /> Imprimir
           </button>
         </div>
       </div>
     </div>
   );
 }
-
 function CuentaCard({ o, onCharge }) {
   const [method, setMethod] = useState("Efectivo");
   const [bank, setBank] = useState("");
