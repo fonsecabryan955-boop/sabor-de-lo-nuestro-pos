@@ -13,10 +13,9 @@ const RESTAURANT_NAME = "El Sabor de lo Nuestro Masatepe";
 // tenedor y cuchara juntos, "El Sabor de lo Nuestro" en naranja, "MASATEPE" debajo.
 function brandLogoFooterHtml() {
   return `
-    <div style="text-align:center; margin-top:22px; padding-top:16px; border-top:2px dashed #ccc;">
-      <div style="font-size:26px; line-height:1;">🍴🥄</div>
-      <div style="font-weight:800; font-size:15px; color:#E8862E; letter-spacing:0.5px; margin-top:6px;">El Sabor de lo Nuestro</div>
-      <div style="font-size:10px; color:#8a7a63; letter-spacing:3px; margin-top:2px; font-weight:700;">MASATEPE</div>
+    <div style="text-align:center; margin-top:12px; padding-top:8px; border-top:1px dashed #000;">
+      <div style="font-weight:900; font-size:12px; letter-spacing:0.3px;">El Sabor de lo Nuestro</div>
+      <div style="font-size:9px; letter-spacing:3px; margin-top:2px; font-weight:700;">MASATEPE</div>
     </div>`;
 }
 const SHIFT_START = "17:00";
@@ -3368,12 +3367,8 @@ function printSessionReport(session, sales, expenses) {
   const expensesTotal = sessionExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
 
   const rows = sessionSales.map((s) => `
-    <tr>
-      <td>#${String(s.folio || s.id).padStart(5, "0")}</td>
-      <td>${s.ref}</td>
-      <td>${methodLabel(s)}</td>
-      <td style="text-align:right">${money(s.total)}</td>
-    </tr>`).join("");
+    <tr><td>#${String(s.folio || s.id).padStart(5, "0")} ${s.ref}</td><td style="text-align:right">${money(s.total)}</td></tr>
+    <tr><td colspan="2" class="mut">${methodLabel(s)}</td></tr>`).join("");
 
   const expenseRows = sessionExpenses.map((e) => `
     <tr><td colspan="3">${e.description}</td><td style="text-align:right">-${money(e.amount)}</td></tr>`).join("");
@@ -3397,7 +3392,7 @@ function printSessionReport(session, sales, expenses) {
       <div>Hasta: ${end.toLocaleString("es-NI")}</div>
       <hr/>
       <table>
-        <tr><th>Ticket</th><th>Ref</th><th>Pago</th><th style="text-align:right">Total</th></tr>
+        <tr><th>Ticket / Ref</th><th style="text-align:right">Total</th></tr>
         ${rows || '<tr><td colspan="4">Sin ventas registradas</td></tr>'}
       </table>
       <hr/>
@@ -3418,11 +3413,7 @@ function printSessionReport(session, sales, expenses) {
       ${brandLogoFooterHtml()}
     </body></html>`;
 
-  const w = window.open("", "_blank", "width=380,height=650");
-  w.document.write(html);
-  w.document.close();
-  w.focus();
-  w.print();
+  printHtml58(html);
 }
 
 function SessionHistory({ sessions, sales, expenses }) {
@@ -4172,11 +4163,7 @@ function printEncargoReceipt(e, total, balance) {
       <div style="text-align:center;font-size:10px;color:#888;margin-top:26px;">Generado el ${new Date().toLocaleString("es-NI")}</div>
       ${brandLogoFooterHtml()}
     </body></html>`;
-  const w = window.open("", "_blank", "width=400,height=680");
-  w.document.write(html);
-  w.document.close();
-  w.focus();
-  w.print();
+  printHtml58(html);
 }
 
 function printEncargoCancelReceipt(e, total, paid, refunded) {
@@ -4225,11 +4212,7 @@ function printEncargoCancelReceipt(e, total, paid, refunded) {
       <div style="text-align:center;font-size:10px;color:#888;margin-top:26px;">Generado el ${new Date().toLocaleString("es-NI")}</div>
       ${brandLogoFooterHtml()}
     </body></html>`;
-  const w = window.open("", "_blank", "width=400,height=650");
-  w.document.write(html);
-  w.document.close();
-  w.focus();
-  w.print();
+  printHtml58(html);
 }
 
 function EncargoMenuItemRow({ menuItem, onAdd }) {
@@ -5939,11 +5922,7 @@ function printPayStub(employee, payment) {
       <div style="text-align:center;font-size:10px;color:#888;margin-top:26px;">Generado el ${new Date().toLocaleString("es-NI")}</div>
       ${brandLogoFooterHtml()}
     </body></html>`;
-  const w = window.open("", "_blank", "width=400,height=680");
-  w.document.write(html);
-  w.document.close();
-  w.focus();
-  w.print();
+  printHtml58(html);
 }
 
 function PaydayBanner({ employees, payments, clockRecords }) {
@@ -6664,7 +6643,7 @@ const inp = { width: "100%", padding: 9, borderRadius: 6, border: "1px solid #E5
 function printDayReport(dayStr, dateLabel, sales, expenses, income, spent, insumos, payroll, realProfit) {
   const daySales = sales.filter((s) => new Date(s.time).toDateString() === dayStr);
   const dayExpenses = expenses.filter((e) => new Date(e.time).toDateString() === dayStr);
-  const rows = daySales.map((s) => `<tr><td>#${String(s.folio || s.id).padStart(5, "0")}</td><td>${s.ref}</td><td>${methodLabel(s)}</td><td style="text-align:right">${money(s.total)}</td></tr>`).join("");
+  const rows = daySales.map((s) => `<tr><td>#${String(s.folio || s.id).padStart(5, "0")} ${s.ref}</td><td style="text-align:right">${money(s.total)}</td></tr><tr><td colspan="2" class="mut">${methodLabel(s)}</td></tr>`).join("");
   const expRows = dayExpenses.map((e) => `<tr><td colspan="3">${(e.category || "Otro") === "Insumos" ? "🍗" : "🧾"} ${e.description}</td><td style="text-align:right">-${money(e.amount)}</td></tr>`).join("");
   const html = `
     <html><head><title>Reporte del Día</title><style>
@@ -6681,7 +6660,7 @@ function printDayReport(dayStr, dateLabel, sales, expenses, income, spent, insum
       <h1>🍔🍗 ${RESTAURANT_NAME}</h1>
       <div class="sub">REPORTE DIARIO · ${dateLabel.toUpperCase()}</div>
       <hr/>
-      <table><tr><th>Ticket</th><th>Ref</th><th>Pago</th><th style="text-align:right">Total</th></tr>
+      <table><tr><th>Ticket / Ref</th><th style="text-align:right">Total</th></tr>
       ${rows || '<tr><td colspan="4">Sin ventas</td></tr>'}</table>
       <hr/>
       <table class="totals">
@@ -6696,11 +6675,7 @@ function printDayReport(dayStr, dateLabel, sales, expenses, income, spent, insum
       <div style="text-align:center;font-size:10px;color:#888;">Generado ${new Date().toLocaleString("es-NI")}</div>
       ${brandLogoFooterHtml()}
     </body></html>`;
-  const w = window.open("", "_blank", "width=400,height=650");
-  w.document.write(html);
-  w.document.close();
-  w.focus();
-  w.print();
+  printHtml58(html);
 }
 
 function FiadosPendientesCard({ sales, onMarkPaid }) {
@@ -7391,6 +7366,119 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
 const statCard = { background: "#fff", border: "1px solid #E5D9C3", borderRadius: 10, padding: 14 };
 const statLabel = { fontSize: 12, color: "#8a7a63", marginBottom: 4 };
 const statValue = { fontSize: 22, fontWeight: 800 };
+// ===== Recibos térmicos de 58 mm (impresora USB) =====
+// Blanco y negro puro, sin emojis ni fuentes externas, ancho útil de 48 mm (papel de 58 mm).
+function thermEsc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// Imprime un documento HTML completo en un iframe oculto (sin ventana emergente que el navegador bloquee).
+function printDocInIframe(fullHtml) {
+  const iframe = document.createElement("iframe");
+  iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  document.body.appendChild(iframe);
+  const doc = iframe.contentWindow.document;
+  doc.open();
+  doc.write(fullHtml);
+  doc.close();
+  setTimeout(() => {
+    try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) {}
+    setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 60000);
+  }, 300);
+}
+
+// Estilo común 58 mm para los comprobantes (corte, encargos, pago a empleado, reporte del día).
+// Fuerza blanco y negro: las impresoras térmicas no imprimen colores.
+const RECEIPT58_CSS = `
+html,body{margin:0;padding:0;background:#fff}
+body{width:48mm;margin:0 auto;padding:2mm 0 14mm;font-family:"Courier New",Courier,monospace;font-size:11px;line-height:1.3;color:#000}
+*{box-sizing:border-box;color:#000 !important;background:transparent !important;border-radius:0 !important}
+h1{font-size:14px;font-weight:900;text-align:center;margin:0 0 2px;line-height:1.15}
+.header{text-align:center}
+.logo{display:none}
+.name{font-size:14px;font-weight:900;text-align:center;line-height:1.15;margin:0}
+.sub{text-align:center;font-size:9px;letter-spacing:.3px;margin:2px 0 6px}
+.title{text-align:center;font-weight:900;font-size:12px;border-top:2px solid #000;border-bottom:2px solid #000;padding:3px 0;margin:6px 0}
+.row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px;padding:3px 0;border-bottom:1px dashed #000;font-size:11px}
+.row span:last-child,.row strong:last-child{margin-left:auto;text-align:right}
+.row strong{font-weight:900}
+.section-title{font-weight:900;font-size:10px;text-transform:uppercase;margin:8px 0 2px;letter-spacing:.3px;border-bottom:1px solid #000}
+.pos,.neg{font-weight:900}
+.big{font-size:14px;font-weight:900;text-align:center;margin:8px 0;padding:5px 0;border-top:2px solid #000;border-bottom:2px solid #000}
+.note{margin:6px 0;font-size:10px;border:1px dashed #000;padding:3px 4px}
+.sign{margin-top:12mm;display:block}
+.sign div{border-top:1px solid #000;padding-top:3px;margin-bottom:9mm;text-align:center;font-size:10px}
+table{width:100%;border-collapse:collapse;margin-top:4px}
+td,th{padding:2px 0;border-bottom:1px dashed #000;text-align:left;vertical-align:top;font-size:10.5px}
+td:last-child,th:last-child{text-align:right}
+.totals td{border:none;font-weight:bold}
+.mut{font-size:9.5px}
+hr{border:none;border-top:1px dashed #000;margin:6px 0}
+`;
+function printHtml58(html) {
+  const cleaned = html
+    .replace(/<style>[\s\S]*?<\/style>/, `<style>@page{size:58mm auto;margin:0}${RECEIPT58_CSS}</style>`)
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\uFE0F\u200D]/gu, "")
+    .replace(/<td colspan="2"><\/td>/g, "")
+    .replace(/colspan="[34]"/g, 'colspan="2"');
+  printDocInIframe(cleaned);
+}
+
+// Recibo de venta (vista previa = lo que se imprime)
+const THERMAL_CSS = `
+.tr{width:48mm;margin:0 auto;padding:2mm 0 0;box-sizing:border-box;font-family:"Courier New",Courier,monospace;font-size:11px;line-height:1.3;color:#000;background:#fff}
+.tr *{box-sizing:border-box}
+.tr .c{text-align:center}
+.tr .big{font-size:15px;font-weight:900;letter-spacing:.3px;line-height:1.15}
+.tr .sm{font-size:9px;letter-spacing:.3px}
+.tr .sep{border-top:1px dashed #000;margin:5px 0}
+.tr .row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px}
+.tr .row span:last-child{margin-left:auto;text-align:right}
+.tr .b{font-weight:700}
+.tr .it{margin-bottom:3px;font-weight:700}
+.tr .it .n{word-break:break-word}
+.tr .it .p{text-align:right}
+.tr .note{font-size:10px;padding-left:12px;margin:-1px 0 3px;font-weight:400}
+.tr .total{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid #000;border-bottom:2px solid #000;padding:3px 0;margin:5px 0;font-size:15px;font-weight:900}
+.tr .feed{height:14mm}
+`;
+function thermalReceiptHtml(sale) {
+  const d = new Date(sale.time);
+  const fecha = d.toLocaleString("es-NI", { dateStyle: "short", timeStyle: "short" });
+  const tipo = sale.kind === "delivery" ? "DELIVERY" : sale.kind === "encargo" ? "ENCARGO" : "MESA";
+  const items = (sale.items || []).map((it) => `
+    <div class="it"><div class="n">${thermEsc(it.qty)}x ${thermEsc(it.name)}</div><div class="p">${thermEsc(money(it.price * it.qty))}</div></div>
+    ${it.notes ? `<div class="note">&gt; ${thermEsc(it.notes)}</div>` : ""}`).join("");
+  const descuento = sale.discountAmount > 0 ? `
+    <div class="row"><span>Subtotal</span><span>${thermEsc(money(sale.subtotal || sale.total))}</span></div>
+    <div class="row"><span>Descuento${sale.discountLabel ? " (" + thermEsc(sale.discountLabel) + ")" : ""}</span><span>-${thermEsc(money(sale.discountAmount))}</span></div>` : "";
+  const propina = sale.tip > 0 ? `<div class="row"><span>Propina</span><span>${thermEsc(money(sale.tip))}</span></div>` : "";
+  return `<style>${THERMAL_CSS}</style>
+  <div class="tr">
+    <div class="c big">EL SABOR<br/>DE LO NUESTRO</div>
+    <div class="c sm">MASATEPE · MASAYA · NICARAGUA</div>
+    <div class="sep"></div>
+    <div>${thermEsc(fecha)}</div>
+    ${sale.folio ? `<div class="b">Factura N° ${String(sale.folio).padStart(5, "0")}</div>` : ""}
+    <div class="row b"><span>${thermEsc(sale.ref)}</span><span>${tipo}</span></div>
+    <div class="sep"></div>
+    ${items}
+    <div class="sep"></div>
+    ${descuento}
+    <div class="total"><span>TOTAL</span><span>${thermEsc(money(sale.total))}</span></div>
+    <div class="row"><span>Pago</span><span class="b">${thermEsc(methodLabel(sale))}</span></div>
+    ${propina}
+    <div class="sep"></div>
+    <div class="c b">¡Gracias por su compra!</div>
+    <div class="c sm">Vuelva pronto</div>
+    <div class="feed"></div>
+  </div>`;
+}
+function printThermalReceipt(sale) {
+  printDocInIframe(`<!doctype html><html><head><meta charset="utf-8"><title>Recibo</title>
+    <style>@page{size:58mm auto;margin:0}html,body{margin:0;padding:0;background:#fff}</style></head>
+    <body>${thermalReceiptHtml(sale)}</body></html>`);
+}
 function ReceiptModal({ sale, onClose }) {
   const date = new Date(sale.time);
   const [contact, setContact] = useState(sale.phone || "");
@@ -7434,7 +7522,7 @@ function ReceiptModal({ sale, onClose }) {
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&display=swap');`}</style>
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ background: "#FBF7EA", borderRadius: 16, width: "100%", maxWidth: 300, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)", border: `1px solid ${LINE}` }}
+        style={{ background: "#FBF7EA", borderRadius: 16, width: "100%", maxWidth: 280, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)", border: `1px solid ${LINE}` }}
       >
         <div style={{ display: "flex", justifyContent: "flex-end", padding: "6px 8px 0", flexShrink: 0 }}>
           <button
@@ -7447,80 +7535,8 @@ function ReceiptModal({ sale, onClose }) {
         </div>
 
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
-          <div id="printable-receipt" style={{ fontFamily: "'Courier New', monospace", fontSize: 11.5, background: "#FBF7EA", padding: "2px 16px 12px", color: INK }}>
-            {/* Marca */}
-            <div style={{ textAlign: "center", paddingBottom: 8 }}>
-              <div style={{ fontSize: 16, lineHeight: 1 }}>🍴🥄</div>
-              <div style={{ fontFamily: "'Fraunces', Georgia, serif", fontWeight: 600, fontSize: 17, color: ORANGE, marginTop: 3, lineHeight: 1.1 }}>El Sabor de lo Nuestro</div>
-              <div style={{ fontSize: 8.5, letterSpacing: 4, color: MUTED, fontWeight: 700, marginTop: 2 }}>MASATEPE</div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
-                <div style={{ flex: 1, height: 1, background: ORANGE, opacity: 0.5 }} />
-                <div style={{ width: 4, height: 4, background: ORANGE, transform: "rotate(45deg)" }} />
-                <div style={{ flex: 1, height: 1, background: ORANGE, opacity: 0.5 }} />
-              </div>
-            </div>
-
-            {/* Datos */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", fontSize: 10, color: MUTED, marginBottom: 6 }}>
-              <span>{date.toLocaleString("es-NI", { dateStyle: "short", timeStyle: "short" })}</span>
-              {sale.folio && <span style={{ fontWeight: 800, letterSpacing: 1 }}>N° {String(sale.folio).padStart(5, "0")}</span>}
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-              <span style={{ fontWeight: 800, fontSize: 12.5 }}>{sale.ref}</span>
-              <span style={{ fontSize: 8.5, fontWeight: 800, letterSpacing: 1.5, color: "#fff", background: INK, padding: "2px 8px", borderRadius: 10 }}>
-                {sale.kind === "delivery" ? "DELIVERY" : "MESA"}
-              </span>
-            </div>
-
-            {/* Productos */}
-            <div style={{ borderTop: `1px solid ${LINE}`, paddingTop: 6 }}>
-              {sale.items.map((it, idx) => (
-                <div key={String(it.menuId) + "-" + idx} style={{ marginBottom: 3 }}>
-                  <div style={{ display: "flex", gap: 6, lineHeight: 1.25 }}>
-                    <span style={{ width: 20, flexShrink: 0, color: ORANGE, fontWeight: 800 }}>{it.qty}x</span>
-                    <span style={{ flex: 1 }}>{it.name}</span>
-                    <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{money(it.price * it.qty)}</span>
-                  </div>
-                  {it.notes && <div style={{ fontSize: 9.5, color: "#C1531F", fontStyle: "italic", paddingLeft: 26 }}>↳ {it.notes}</div>}
-                </div>
-              ))}
-            </div>
-
-            {/* Totales */}
-            <div style={{ borderTop: `1px solid ${LINE}`, marginTop: 6, paddingTop: 6 }}>
-              {sale.discountAmount > 0 && (
-                <>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, color: MUTED }}>
-                    <span>Subtotal</span><span>{money(sale.subtotal || sale.total)}</span>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, color: "#D1453A", fontWeight: 700, marginBottom: 4 }}>
-                    <span>Descuento ({sale.discountLabel})</span><span>-{money(sale.discountAmount)}</span>
-                  </div>
-                </>
-              )}
-              <div style={{ background: INK, borderRadius: 10, padding: "8px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ color: ORANGE, fontWeight: 800, fontSize: 10, letterSpacing: 2 }}>TOTAL</span>
-                <span style={{ color: "#fff", fontWeight: 800, fontSize: 18 }}>{money(sale.total)}</span>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: MUTED, marginTop: 6 }}>
-                <span>Pago</span><span style={{ fontWeight: 800, color: INK }}>{methodLabel(sale)}</span>
-              </div>
-              {sale.tip > 0 && (
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "#2E7D32", fontWeight: 700, marginTop: 2 }}>
-                  <span>Propina</span><span>{money(sale.tip)}</span>
-                </div>
-              )}
-            </div>
-
-            {/* Pie */}
-            <div style={{ textAlign: "center", marginTop: 10 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-                <div style={{ flex: 1, height: 1, background: ORANGE, opacity: 0.5 }} />
-                <div style={{ width: 4, height: 4, background: ORANGE, transform: "rotate(45deg)" }} />
-                <div style={{ flex: 1, height: 1, background: ORANGE, opacity: 0.5 }} />
-              </div>
-              <div style={{ fontFamily: "'Fraunces', Georgia, serif", fontStyle: "italic", fontSize: 12, color: INK }}>Gracias por su compra</div>
-            </div>
+          <div style={{ background: "#fff", margin: "2px 10px 10px", borderRadius: 6, boxShadow: "0 1px 6px rgba(0,0,0,0.2)", overflowX: "auto" }}>
+            <div id="printable-receipt" dangerouslySetInnerHTML={{ __html: thermalReceiptHtml(sale) }} />
           </div>
 
           <div style={{ padding: "4px 12px 10px" }}>
@@ -7544,18 +7560,7 @@ function ReceiptModal({ sale, onClose }) {
         <div style={{ display: "flex", gap: 8, padding: 10, borderTop: `1px solid ${LINE}`, flexShrink: 0, background: "#FBF7EA" }}>
           <button onClick={onClose} style={{ flex: 1, padding: 11, borderRadius: 10, border: `1px solid ${LINE}`, background: "#fff", cursor: "pointer", fontWeight: 700 }}>Cerrar</button>
           <button
-            onClick={() => {
-              const content = document.getElementById("printable-receipt").outerHTML;
-              const w = window.open("", "_blank", "width=320,height=600");
-              w.document.write(`<html><head><title>Recibo</title><style>
-                @import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&display=swap');
-                @page { size: 80mm auto; margin: 3mm; }
-                body { font-family: monospace; font-size: 11px; margin: 0; }
-              </style></head><body>${content}</body></html>`);
-              w.document.close();
-              w.focus();
-              setTimeout(() => w.print(), 300);
-            }}
+            onClick={() => printThermalReceipt(sale)}
             style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 11, borderRadius: 10, border: "none", background: `linear-gradient(135deg, #D1453A, ${ORANGE})`, color: "#fff", fontWeight: 800, cursor: "pointer" }}
           >
             <Printer size={16} /> Imprimir
