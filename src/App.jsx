@@ -1716,6 +1716,37 @@ function PinGate({ pin, employees, onUnlock, title, subtitle }) {
   );
 }
 
+// ===== Diseño moderno compartido (Mesas, Pedidos, Empleados) =====
+const UI = {
+  text: "#14210F", muted: "#6B7A63", line: "rgba(20,33,15,0.09)", card: "#FFFFFF", soft: "#F5F7F2",
+  green: "#12A100", greenDark: "#0B7A00", greenTint: "rgba(18,161,0,0.10)",
+  amber: "#E8862E", amberTint: "rgba(232,134,46,0.15)",
+  red: "#D1453A", redTint: "rgba(209,69,58,0.10)",
+  shadow: "0 1px 2px rgba(20,33,15,0.05), 0 10px 28px rgba(20,33,15,0.07)",
+  font: "'Plus Jakarta Sans', Arial, sans-serif",
+};
+const UI_FONT_IMPORT = "@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');";
+
+function useIsNarrow(px = 760) {
+  const [narrow, setNarrow] = useState(typeof window !== "undefined" ? window.innerWidth < px : false);
+  useEffect(() => {
+    const onResize = () => setNarrow(window.innerWidth < px);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [px]);
+  return narrow;
+}
+
+// Color/estado de cada mesa según su pedido en cocina
+function tableTone(kitchenStatus, hasItems) {
+  if (!hasItems) return { key: "libre", label: "Libre", dot: UI.green, bg: UI.greenTint, fg: UI.greenDark, ring: UI.line };
+  if (!kitchenStatus) return { key: "armando", label: "Armando orden", dot: UI.amber, bg: UI.amberTint, fg: "#9A5A12", ring: "rgba(232,134,46,0.5)" };
+  if (kitchenStatus === "pendiente") return { key: "cocina", label: "En cocina", dot: "#E2572B", bg: "rgba(226,87,43,0.12)", fg: "#B23E16", ring: "rgba(226,87,43,0.5)" };
+  if (kitchenStatus === "preparando") return { key: "cocina", label: "Preparando", dot: UI.red, bg: UI.redTint, fg: "#A5302A", ring: "rgba(209,69,58,0.55)" };
+  if (kitchenStatus === "listo") return { key: "listo", label: "¡Listo!", dot: UI.green, bg: "rgba(18,161,0,0.16)", fg: UI.greenDark, ring: UI.green };
+  return { key: "libre", label: "Libre", dot: UI.green, bg: UI.greenTint, fg: UI.greenDark, ring: UI.line };
+}
+
 function TableElapsed({ occupiedAt }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -1732,115 +1763,127 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
   const [confirmRemoveId, setConfirmRemoveId] = useState(null);
   const [sectionManagerOpen, setSectionManagerOpen] = useState(false);
   const [movingTableId, setMovingTableId] = useState(null);
+  const [filter, setFilter] = useState("todas");
   const libres = tables.filter((t) => t.items.length === 0).length;
   const ocupadas = tables.length - libres;
   const floorTotal = tables.reduce((sum, t) => sum + orderTotal(t.items), 0);
   const tableToRemove = tables.find((t) => t.id === confirmRemoveId);
   const fallbackSection = sections[0]?.name || "Salón Principal";
+  const toneOf = (t) => tableTone(t.kitchenStatus, t.items.length > 0);
+  const enCocina = tables.filter((t) => toneOf(t).key === "cocina").length;
+  const listas = tables.filter((t) => toneOf(t).key === "listo").length;
+  const matchesFilter = (t) => {
+    const k = toneOf(t).key;
+    if (filter === "libres") return k === "libre";
+    if (filter === "ocupadas") return k !== "libre";
+    if (filter === "cocina") return k === "cocina";
+    if (filter === "listas") return k === "listo";
+    return true;
+  };
 
-  const MGOLD = "#12A100";
-  const MCREAM = "#000000";
-  const MMUTED = "#5C7A3D";
-  const MEMBER = "#D1453A";
-  const MAMBER = "#E8862E";
-  const MCARD = "#FBF7EA";
-  const MCARD2 = "#F5EEDC";
-  const MINK = "#F2ECD8";
-  const MLINE = "rgba(18,161,0,0.14)";
+  const ghostBtn = { display: "flex", alignItems: "center", gap: 7, padding: "9px 15px", borderRadius: 12, cursor: "pointer", fontWeight: 700, fontSize: 12.5, border: `1px solid ${UI.line}`, background: "#fff", color: UI.text, fontFamily: "inherit" };
+  const stats = [
+    { label: "Mesas", value: tables.length, dot: UI.text },
+    { label: "Ocupadas", value: ocupadas, dot: UI.red },
+    { label: "Libres", value: libres, dot: UI.green },
+    { label: "En mesa ahora", value: money(floorTotal), dot: UI.amber },
+  ];
+  const chips = [
+    { id: "todas", label: "Todas", n: tables.length },
+    { id: "libres", label: "Libres", n: libres },
+    { id: "ocupadas", label: "Ocupadas", n: ocupadas },
+    { id: "cocina", label: "En cocina", n: enCocina },
+    { id: "listas", label: "Listas", n: listas },
+  ];
 
   return (
-    <div style={{ fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');`}</style>
+    <div style={{ fontFamily: UI.font, color: UI.text }}>
+      <style>{`
+        ${UI_FONT_IMPORT}
+        @keyframes mzPulse { 0% { box-shadow: 0 0 0 0 rgba(18,161,0,0.45); } 70% { box-shadow: 0 0 0 12px rgba(18,161,0,0); } 100% { box-shadow: 0 0 0 0 rgba(18,161,0,0); } }
+        .mz-card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
+        .mz-card:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(20,33,15,0.13) !important; }
+        .mz-card:active { transform: scale(0.985); }
+        .mz-ready { animation: mzPulse 1.8s infinite; }
+        .mz-btn:hover { background: #F5F7F2 !important; }
+      `}</style>
 
-      <div style={{
-        background: `linear-gradient(160deg, ${MINK}, #211710 60%, ${MINK})`, borderRadius: 22, padding: "22px 24px", marginBottom: 22,
-        border: `1px solid ${MLINE}`, boxShadow: "0 18px 40px rgba(0,0,0,0.35)", position: "relative", overflow: "hidden",
-      }}>
-        <div style={{ position: "absolute", top: -60, right: -60, width: 200, height: 200, borderRadius: "50%", background: "radial-gradient(circle, rgba(18,161,0,0.09), transparent 70%)" }} />
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18, flexWrap: "wrap", gap: 10, position: "relative" }}>
-          <div>
-            <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 24, margin: 0, color: MCREAM }}>🍽️ Piso del restaurante</h2>
-            <div style={{ fontSize: 12, color: MMUTED, marginTop: 3 }}>{RESTAURANT_NAME}</div>
-          </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              onClick={() => setManageMode((m) => !m)}
-              style={{
-                display: "flex", alignItems: "center", gap: 8, padding: "9px 15px", borderRadius: 10, cursor: "pointer",
-                fontWeight: 700, fontSize: 12.5,
-                border: manageMode ? `1px solid ${MGOLD}` : `1px solid ${MLINE}`,
-                background: manageMode ? "rgba(18,161,0,0.14)" : "rgba(18,161,0,0.03)", color: manageMode ? MGOLD : MCREAM,
-              }}
-            >
-              {manageMode ? "✓ Listo" : "🛠️ Editar mesas"}
-            </button>
-            <button
-              onClick={() => setSectionManagerOpen(true)}
-              style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 15px", borderRadius: 10, border: `1px solid ${MLINE}`, cursor: "pointer", fontWeight: 700, fontSize: 12.5, background: "rgba(18,161,0,0.03)", color: MCREAM }}
-            >
-              🗂️ Secciones
-            </button>
-            <button
-              onClick={onManageMenu}
-              style={{ display: "flex", alignItems: "center", gap: 8, padding: "9px 15px", borderRadius: 10, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 12.5, background: `linear-gradient(135deg, ${MEMBER}, ${MAMBER})`, color: "#fff", boxShadow: "0 6px 16px rgba(193,39,45,0.3)" }}
-            >
-              🍔 Gestionar menú
-            </button>
-          </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: -0.5 }}>Mesas</h2>
+          <div style={{ fontSize: 13, color: UI.muted, marginTop: 2 }}>{RESTAURANT_NAME}</div>
         </div>
-
-        {manageMode && (
-          <div style={{ background: "rgba(18,161,0,0.08)", border: `1px solid ${MGOLD}`, borderRadius: 12, padding: "10px 14px", marginBottom: 16, fontSize: 12.5, color: MCREAM, position: "relative" }}>
-            Modo edición activo: tocá la ❌ en una mesa libre para eliminarla, o el 🗂️ para moverla de sección. Las mesas ocupadas no se pueden eliminar ni mover.
-          </div>
-        )}
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, position: "relative" }}>
-          <div style={{ background: "rgba(18,161,0,0.035)", border: `1px solid ${MLINE}`, borderRadius: 14, padding: "13px 16px", borderLeft: `3px solid ${MGOLD}` }}>
-            <div style={{ fontSize: 10, fontWeight: 700, color: MMUTED, letterSpacing: 1, marginBottom: 5 }}>MESAS TOTALES</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: MCREAM }}>{tables.length}</div>
-          </div>
-          <div style={{ background: "rgba(18,161,0,0.035)", border: `1px solid ${MLINE}`, borderRadius: 14, padding: "13px 16px", borderLeft: "3px solid #FF5722" }}>
-            <div style={{ fontSize: 10, fontWeight: 700, color: MMUTED, letterSpacing: 1, marginBottom: 5 }}>OCUPADAS</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: MCREAM }}>{ocupadas}</div>
-          </div>
-          <div style={{ background: "rgba(18,161,0,0.035)", border: `1px solid ${MLINE}`, borderRadius: 14, padding: "13px 16px", borderLeft: "3px solid #27AE60" }}>
-            <div style={{ fontSize: 10, fontWeight: 700, color: MMUTED, letterSpacing: 1, marginBottom: 5 }}>LIBRES</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: MCREAM }}>{libres}</div>
-          </div>
-          <div style={{ background: "rgba(18,161,0,0.035)", border: `1px solid ${MLINE}`, borderRadius: 14, padding: "13px 16px", borderLeft: `3px solid ${MAMBER}` }}>
-            <div style={{ fontSize: 10, fontWeight: 700, color: MMUTED, letterSpacing: 1, marginBottom: 5 }}>EN MESA AHORA</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: MCREAM }}>{money(floorTotal)}</div>
-          </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="mz-btn" onClick={() => setManageMode((m) => !m)} style={{ ...ghostBtn, ...(manageMode ? { background: UI.greenTint, borderColor: UI.green, color: UI.greenDark } : {}) }}>
+            {manageMode ? "✓ Listo" : "Editar mesas"}
+          </button>
+          <button className="mz-btn" onClick={() => setSectionManagerOpen(true)} style={ghostBtn}>Secciones</button>
+          <button onClick={onManageMenu} style={{ ...ghostBtn, background: UI.green, borderColor: UI.green, color: "#fff", boxShadow: "0 6px 16px rgba(18,161,0,0.28)" }}>
+            Gestionar menú
+          </button>
         </div>
       </div>
 
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 16 }}>
+        {stats.map((s) => (
+          <div key={s.label} style={{ background: "#fff", border: `1px solid ${UI.line}`, borderRadius: 16, padding: "12px 14px", boxShadow: UI.shadow }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 600, color: UI.muted }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: s.dot }} /> {s.label}
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 800, marginTop: 4, letterSpacing: -0.3 }}>{s.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, marginBottom: 18 }}>
+        {chips.map((c) => {
+          const on = filter === c.id;
+          return (
+            <button
+              key={c.id}
+              onClick={() => setFilter(c.id)}
+              style={{
+                flexShrink: 0, display: "flex", alignItems: "center", gap: 7, padding: "8px 14px", borderRadius: 999, cursor: "pointer", fontFamily: "inherit",
+                fontWeight: 700, fontSize: 12.5, border: `1px solid ${on ? UI.green : UI.line}`,
+                background: on ? UI.green : "#fff", color: on ? "#fff" : UI.text,
+              }}
+            >
+              {c.label}
+              <span style={{ fontSize: 11, fontWeight: 800, background: on ? "rgba(255,255,255,0.25)" : UI.soft, color: on ? "#fff" : UI.muted, borderRadius: 999, padding: "1px 7px" }}>{c.n}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {manageMode && (
+        <div style={{ background: UI.greenTint, border: `1px solid ${UI.green}`, borderRadius: 14, padding: "10px 14px", marginBottom: 16, fontSize: 12.5 }}>
+          Modo edición: toca la ✕ en una mesa libre para eliminarla, o 🗂️ para moverla de sección. Las mesas ocupadas no se pueden eliminar ni mover.
+        </div>
+      )}
+
       {sections.map((sec) => {
-        const secTables = tables.filter((t) => (t.section || fallbackSection) === sec.name);
+        const allSecTables = tables.filter((t) => (t.section || fallbackSection) === sec.name);
+        const secTables = allSecTables.filter(matchesFilter);
+        if (filter !== "todas" && secTables.length === 0) return null;
         return (
-          <div key={sec.name} style={{ marginBottom: 30 }}>
+          <div key={sec.name} style={{ marginBottom: 28 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-                <span style={{ fontSize: 19 }}>{sec.icon}</span>
-                <span style={{ fontSize: 15, fontWeight: 800, color: MCREAM, letterSpacing: 0.3 }}>{sec.name}</span>
-                <span style={{ fontSize: 11, color: MMUTED, fontWeight: 700, background: "rgba(18,161,0,0.05)", border: `1px solid ${MLINE}`, borderRadius: 12, padding: "2px 9px" }}>{secTables.length} mesa{secTables.length !== 1 ? "s" : ""}</span>
+                <span style={{ fontSize: 18 }}>{sec.icon}</span>
+                <span style={{ fontSize: 16, fontWeight: 800, letterSpacing: -0.2 }}>{sec.name}</span>
+                <span style={{ fontSize: 11, color: UI.muted, fontWeight: 700, background: "#fff", border: `1px solid ${UI.line}`, borderRadius: 999, padding: "2px 9px" }}>{secTables.length} mesa{secTables.length !== 1 ? "s" : ""}</span>
               </div>
-              <button
-                onClick={() => onAddTable(sec.name)}
-                style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 13px", borderRadius: 8, border: "none", cursor: "pointer", fontWeight: 800, fontSize: 12, background: "linear-gradient(135deg, #2E7D32, #26A65B)", color: "#fff" }}
-              >
-                ➕ Agregar mesa aquí
-              </button>
+              <button className="mz-btn" onClick={() => onAddTable(sec.name)} style={{ ...ghostBtn, padding: "6px 12px", fontSize: 12 }}>+ Agregar mesa</button>
             </div>
 
             {secTables.length === 0 ? (
-              <div style={{ border: `1px dashed ${MLINE}`, borderRadius: 14, padding: 18, textAlign: "center", color: MMUTED, fontSize: 12.5 }}>
+              <div style={{ border: `1px dashed ${UI.line}`, borderRadius: 16, padding: 18, textAlign: "center", color: UI.muted, fontSize: 12.5, background: "#fff" }}>
                 Esta sección todavía no tiene mesas.
               </div>
             ) : (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 16 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(165px, 1fr))", gap: 12 }}>
                 {secTables.map((t) => {
-                  const st = statusStyle(t.kitchenStatus, t.items.length > 0);
+                  const tone = toneOf(t);
                   const total = orderTotal(t.items);
                   const itemCount = t.items.reduce((s, it) => s + it.qty, 0);
                   const canRemove = manageMode && t.items.length === 0;
@@ -1848,60 +1891,66 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
                   return (
                     <button
                       key={t.id}
+                      className={`mz-card${tone.key === "listo" && !manageMode ? " mz-ready" : ""}`}
                       onClick={() => (manageMode ? null : onOpen(t.id))}
                       style={{
-                        background: st.grad, border: "none", borderRadius: 18, padding: "22px 16px", cursor: manageMode ? "default" : "pointer",
-                        textAlign: "left", color: st.text, boxShadow: `0 8px 20px ${st.glow}`, position: "relative", overflow: "hidden",
-                        transition: "transform 0.15s ease",
+                        display: "flex", flexDirection: "column", gap: 10, minHeight: 138, padding: 14, textAlign: "left", position: "relative", overflow: "hidden",
+                        background: "#fff", color: UI.text, fontFamily: "inherit", borderRadius: 18, cursor: manageMode ? "default" : "pointer",
+                        border: `1.5px solid ${tone.ring}`, boxShadow: UI.shadow,
                       }}
                     >
-                      <div style={{ position: "absolute", top: -18, right: -18, width: 90, height: 90, borderRadius: "50%", background: "rgba(18,161,0,0.08)" }} />
-                      {canRemove ? (
-                        <div style={{ position: "absolute", top: 10, right: 10, display: "flex", gap: 6, zIndex: 2 }}>
-                          {canMove && (
-                            <div
-                              onClick={(e) => { e.stopPropagation(); setMovingTableId(movingTableId === t.id ? null : t.id); }}
-                              title="Mover a otra sección"
-                              style={{ width: 28, height: 28, borderRadius: "50%", background: "rgba(0,0,0,0.35)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, cursor: "pointer" }}
-                            >🗂️</div>
-                          )}
-                          <div
-                            onClick={(e) => { e.stopPropagation(); setConfirmRemoveId(t.id); }}
-                            style={{ width: 28, height: 28, borderRadius: "50%", background: "rgba(0,0,0,0.35)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 800, cursor: "pointer" }}
-                          >✕</div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: tone.bg, color: tone.fg, borderRadius: 999, padding: "4px 10px", fontSize: 11, fontWeight: 800 }}>
+                          <span style={{ width: 7, height: 7, borderRadius: "50%", background: tone.dot }} /> {tone.label}
+                        </span>
+                        {canRemove && (
+                          <span style={{ display: "flex", gap: 6, position: "relative", zIndex: 2 }}>
+                            {canMove && (
+                              <span
+                                onClick={(e) => { e.stopPropagation(); setMovingTableId(movingTableId === t.id ? null : t.id); }}
+                                title="Mover a otra sección"
+                                style={{ width: 26, height: 26, borderRadius: "50%", background: UI.soft, border: `1px solid ${UI.line}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, cursor: "pointer" }}
+                              >🗂️</span>
+                            )}
+                            <span
+                              onClick={(e) => { e.stopPropagation(); setConfirmRemoveId(t.id); }}
+                              title="Eliminar mesa"
+                              style={{ width: 26, height: 26, borderRadius: "50%", background: UI.redTint, color: UI.red, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800, cursor: "pointer" }}
+                            >✕</span>
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 700, color: UI.muted, letterSpacing: 0.8 }}>MESA</span>
+                        <span style={{ fontSize: 34, fontWeight: 800, lineHeight: 1, letterSpacing: -1 }}>{t.id}</span>
+                      </div>
+                      {t.items.length > 0 ? (
+                        <div style={{ marginTop: "auto" }}>
+                          <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: -0.3 }}>{money(total)}</div>
+                          <div style={{ fontSize: 11.5, color: UI.muted, marginTop: 2, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            <span>{itemCount} ítem{itemCount !== 1 ? "s" : ""}</span>
+                            <TableElapsed occupiedAt={t.occupiedAt} />
+                          </div>
                         </div>
                       ) : (
-                        <div style={{ fontSize: 24, position: "absolute", top: 12, right: 14, opacity: 0.9 }}>{st.icon}</div>
-                      )}
-                      <div style={{ fontSize: 13, fontWeight: 700, opacity: 0.85, letterSpacing: 1 }}>MESA</div>
-                      <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1.1, marginTop: -2 }}>{t.id}</div>
-                      <div style={{
-                        fontSize: 11, fontWeight: 800, marginTop: 10, textTransform: "uppercase", letterSpacing: 0.5,
-                        display: "inline-block", background: "rgba(0,0,0,0.15)", padding: "3px 10px", borderRadius: 20,
-                      }}>{st.label}</div>
-                      {t.items.length > 0 && (
-                        <>
-                          <div style={{ fontSize: 19, marginTop: 12, fontWeight: 800 }}>{money(total)}</div>
-                          <div style={{ fontSize: 11, opacity: 0.85, marginTop: 2 }}>{itemCount} ítem{itemCount !== 1 ? "s" : ""}</div>
-                          <div style={{ marginTop: 4 }}><TableElapsed occupiedAt={t.occupiedAt} /></div>
-                        </>
+                        <div style={{ marginTop: "auto", fontSize: 12, color: UI.muted }}>Toca para abrir</div>
                       )}
                       {movingTableId === t.id && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          style={{ position: "absolute", inset: 0, background: "rgba(20,15,10,0.92)", display: "flex", flexDirection: "column", padding: 12, gap: 6, zIndex: 3, overflowY: "auto" }}
+                          style={{ position: "absolute", inset: 0, background: "rgba(255,255,255,0.97)", display: "flex", flexDirection: "column", padding: 12, gap: 6, zIndex: 3, overflowY: "auto" }}
                         >
-                          <div style={{ fontSize: 10.5, fontWeight: 800, color: "#12A100", letterSpacing: 0.5, marginBottom: 2 }}>MOVER A:</div>
+                          <div style={{ fontSize: 10.5, fontWeight: 800, color: UI.greenDark, letterSpacing: 0.5, marginBottom: 2 }}>MOVER A:</div>
                           {sections.filter((s) => s.name !== (t.section || fallbackSection)).map((s) => (
                             <div
                               key={s.name}
                               onClick={() => { onSetTableSection(t.id, s.name); setMovingTableId(null); }}
-                              style={{ background: "rgba(18,161,0,0.1)", borderRadius: 8, padding: "7px 10px", fontSize: 12, fontWeight: 700, color: "#fff", cursor: "pointer" }}
+                              style={{ background: UI.soft, borderRadius: 10, padding: "7px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                             >
                               {s.icon} {s.name}
                             </div>
                           ))}
-                          <div onClick={() => setMovingTableId(null)} style={{ fontSize: 11, color: "#5C7A3D", textAlign: "center", marginTop: 4, cursor: "pointer" }}>Cancelar</div>
+                          <div onClick={() => setMovingTableId(null)} style={{ fontSize: 11, color: UI.muted, textAlign: "center", marginTop: 4, cursor: "pointer" }}>Cancelar</div>
                         </div>
                       )}
                     </button>
@@ -1914,18 +1963,15 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
       })}
 
       {tableToRemove && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 80, padding: 16 }}>
-          <div style={{ background: "#FFF8ED", borderRadius: 16, width: "100%", maxWidth: 360, padding: 22, boxShadow: "0 20px 50px rgba(0,0,0,0.4)" }}>
-            <div style={{ fontSize: 17, fontWeight: 800, color: "#000000", marginBottom: 8 }}>¿Eliminar Mesa {tableToRemove.id}?</div>
-            <div style={{ fontSize: 13, color: "#6b5738", marginBottom: 20 }}>Esta acción no se puede deshacer. La mesa se quitará del piso del restaurante.</div>
+        <div style={{ position: "fixed", inset: 0, background: "rgba(20,33,15,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 80, padding: 16 }}>
+          <div style={{ background: "#fff", borderRadius: 20, width: "100%", maxWidth: 360, padding: 22, boxShadow: "0 20px 50px rgba(0,0,0,0.3)", fontFamily: UI.font }}>
+            <div style={{ fontSize: 17, fontWeight: 800, marginBottom: 8 }}>¿Eliminar Mesa {tableToRemove.id}?</div>
+            <div style={{ fontSize: 13, color: UI.muted, marginBottom: 20 }}>Esta acción no se puede deshacer. La mesa se quitará del piso del restaurante.</div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button
-                onClick={() => setConfirmRemoveId(null)}
-                style={{ padding: "9px 16px", borderRadius: 10, border: "1px solid #E5D9C3", background: "#fff", color: "#000000", fontWeight: 700, fontSize: 13, cursor: "pointer" }}
-              >Cancelar</button>
+              <button onClick={() => setConfirmRemoveId(null)} style={{ ...ghostBtn, padding: "9px 16px" }}>Cancelar</button>
               <button
                 onClick={() => { onRemoveTable(tableToRemove.id); setConfirmRemoveId(null); }}
-                style={{ padding: "9px 16px", borderRadius: 10, border: "none", background: "#D84315", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer" }}
+                style={{ padding: "9px 16px", borderRadius: 12, border: "none", background: UI.red, color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}
               >Eliminar</button>
             </div>
           </div>
@@ -2719,11 +2765,14 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
   const [cat, setCat] = useState(allCatNames[0] || "Promociones");
   const [search, setSearch] = useState("");
   const [wingItem, setWingItem] = useState(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const narrow = useIsNarrow(820);
   const total = orderTotal(items);
   const itemCount = items.reduce((s, it) => s + it.qty, 0);
   const baseList = cat === "Promociones" ? promotions : activeItems.filter((m) => m.cat === cat);
   const listForCat = search ? baseList.filter((m) => m.name.toLowerCase().includes(search.toLowerCase())) : baseList;
   const cartQtyFor = (menuId) => items.filter((it) => it.menuId === menuId || String(it.menuId).startsWith(String(menuId) + "-")).reduce((s, it) => s + it.qty, 0);
+  const catIconOf = (c) => (c === "Promociones" ? "🏷️" : (menuCats.find((mc) => mc.name === c)?.icon || "🍽️"));
 
   function handleItemClick(m) {
     if (m.cat === "Chicken Mood" && m.name.toLowerCase().includes("alita")) {
@@ -2732,154 +2781,184 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
       onAdd(m);
     }
   }
+  function confirmCancel() {
+    if (window.confirm(kitchenStatus
+      ? "¿Cancelar este pedido? Ya se había enviado a cocina — avisa a la cocina antes de cancelar. Esto lo borra por completo y no se puede deshacer."
+      : "¿Cancelar este pedido? Se van a borrar todos los productos agregados y no se puede deshacer.")) {
+      onCancelOrder();
+    }
+  }
 
-  // Paleta cálida y refinada
-  const CREAM = "#FBF3E7";
-  const CREAM_DEEP = "#F5E6D5";
-  const CARD = "#FFFDF9";
-  const TERRACOTTA = "#B85C38";
-  const TERRACOTTA_DEEP = "#8C4530";
-  const ESPRESSO = "#4A3728";
-  const GOLD = "#C9A66B";
-  const MUTED = "#9A8776";
-  const LINE = "#E9DCC8";
+  const stepBtn = { width: 28, height: 28, borderRadius: "50%", border: `1px solid ${UI.line}`, background: "#fff", color: UI.text, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 };
+  const sendBtn = (
+    <button
+      onClick={onSend}
+      disabled={!items.length}
+      style={{
+        width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "13px 0", borderRadius: 14, border: "none",
+        cursor: items.length ? "pointer" : "not-allowed", background: items.length ? UI.green : "rgba(20,33,15,0.12)", color: "#fff",
+        fontWeight: 800, fontSize: 14, fontFamily: "inherit", boxShadow: items.length ? "0 8px 20px rgba(18,161,0,0.3)" : "none",
+      }}
+    >
+      <Send size={15} /> {kitchenStatus ? "Actualizar cocina" : "Enviar a cocina"}
+    </button>
+  );
+
+  const cartPanel = (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      <div style={{ padding: "16px 18px 12px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div>
+          <div style={{ fontSize: 15, fontWeight: 800 }}>Pedido actual</div>
+          <div style={{ fontSize: 12, color: UI.muted, marginTop: 1 }}>{itemCount} ítem{itemCount !== 1 ? "s" : ""}</div>
+        </div>
+        {narrow && (
+          <button onClick={() => setCartOpen(false)} style={{ ...stepBtn, width: 34, height: 34 }}><X size={16} /></button>
+        )}
+      </div>
+      <div style={{ flex: 1, overflow: "auto", padding: "0 14px 10px", minHeight: 0 }}>
+        {items.length === 0 && (
+          <div style={{ textAlign: "center", padding: "36px 10px", color: UI.muted, fontSize: 13, background: UI.soft, borderRadius: 16 }}>
+            Toca un producto<br />para agregarlo aquí.
+          </div>
+        )}
+        {items.map((it) => (
+          <div key={it.menuId} style={{ marginBottom: 8, background: UI.soft, borderRadius: 16, padding: "11px 12px" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.3 }}>{it.name}</span>
+              <span style={{ fontSize: 13.5, fontWeight: 800, whiteSpace: "nowrap" }}>{money(it.price * it.qty)}</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
+              <button onClick={() => onQty(it.menuId, -1)} style={stepBtn}><Minus size={13} /></button>
+              <span style={{ minWidth: 16, textAlign: "center", fontSize: 13.5, fontWeight: 800 }}>{it.qty}</span>
+              <button onClick={() => onQty(it.menuId, 1)} style={stepBtn}><Plus size={13} /></button>
+              <span style={{ fontSize: 11.5, color: UI.muted, marginLeft: "auto" }}>{money(it.price)} c/u</span>
+            </div>
+            <input
+              placeholder="Nota (ej: sin cebolla)"
+              value={it.notes}
+              onChange={(e) => onNote(it.menuId, e.target.value)}
+              style={{ marginTop: 8, width: "100%", boxSizing: "border-box", fontSize: 12, padding: "8px 10px", borderRadius: 10, border: `1px solid ${UI.line}`, background: "#fff", fontFamily: "inherit", color: UI.text }}
+            />
+          </div>
+        ))}
+      </div>
+      <div style={{ padding: "14px 18px 18px", borderTop: `1px solid ${UI.line}`, background: "#fff" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 12 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: UI.muted, textTransform: "uppercase", letterSpacing: 0.8 }}>Total</span>
+          <span style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.5 }}>{money(total)}</span>
+        </div>
+        {sendBtn}
+      </div>
+    </div>
+  );
 
   return (
     <>
     <style>{`
-      @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Work+Sans:wght@400;500;600;700&display=swap');
+      ${UI_FONT_IMPORT}
       @keyframes soModalIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
-      .so-elite:active { transform: scale(0.985); }
+      @keyframes soSheetIn { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+      .so-elite { transition: transform 0.12s ease, box-shadow 0.15s ease, border-color 0.15s ease; }
+      .so-elite:hover { box-shadow: 0 10px 24px rgba(20,33,15,0.12) !important; }
+      .so-elite:active { transform: scale(0.975); }
+      .so-scroll::-webkit-scrollbar { height: 0; }
     `}</style>
-    <div style={{ position: "fixed", inset: 0, background: "rgba(58,42,28,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 16 }}>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(20,33,15,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: narrow ? 0 : 16 }}>
       <div style={{
-        fontFamily: "'Work Sans', Arial, sans-serif",
-        background: CREAM, borderRadius: 20, width: "100%", maxWidth: 980, height: "88vh",
-        display: "flex", flexDirection: "column", overflow: "hidden",
-        boxShadow: "0 24px 60px rgba(74,55,40,0.28)", animation: "soModalIn 0.32s cubic-bezier(.2,.9,.3,1)",
-        border: `1px solid ${LINE}`,
+        fontFamily: UI.font, color: UI.text, background: UI.soft, borderRadius: narrow ? 0 : 26, width: "100%", maxWidth: 1060, height: narrow ? "100%" : "90vh",
+        display: "flex", flexDirection: "column", overflow: "hidden", position: "relative",
+        boxShadow: "0 24px 60px rgba(20,33,15,0.3)", animation: "soModalIn 0.3s cubic-bezier(.2,.9,.3,1)",
       }}>
-        {/* Header */}
-        <div style={{ background: `linear-gradient(160deg, ${CREAM_DEEP}, ${CREAM})`, padding: "20px 28px", borderBottom: `1px solid ${LINE}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
-          <div>
-            <div style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: 3, color: GOLD, textTransform: "uppercase", marginBottom: 4 }}>
+        {/* Encabezado */}
+        <div style={{ background: "#fff", padding: narrow ? "12px 14px" : "16px 22px", borderBottom: `1px solid ${UI.line}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexShrink: 0 }}>
+          <div style={{ minWidth: 0 }}>
+            <span style={{ display: "inline-block", fontSize: 10.5, fontWeight: 800, letterSpacing: 0.8, textTransform: "uppercase", color: kitchenStatus ? UI.amber : UI.greenDark, background: kitchenStatus ? UI.amberTint : UI.greenTint, borderRadius: 999, padding: "3px 10px", marginBottom: 5 }}>
               {kitchenStatus ? "Actualizando pedido" : "Armando pedido"}
-            </div>
-            <h3 style={{ margin: 0, fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 26, letterSpacing: 0.2, lineHeight: 1, color: ESPRESSO }}>
-              {title}
-            </h3>
+            </span>
+            <h3 style={{ margin: 0, fontWeight: 800, fontSize: narrow ? 20 : 24, letterSpacing: -0.5, lineHeight: 1.1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</h3>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
             {items.length > 0 && (
               <button
-                onClick={() => {
-                  if (window.confirm(kitchenStatus
-                    ? "¿Cancelar este pedido? Ya se había enviado a cocina — avisa a la cocina antes de cancelar. Esto lo borra por completo y no se puede deshacer."
-                    : "¿Cancelar este pedido? Se van a borrar todos los productos agregados y no se puede deshacer.")) {
-                    onCancelOrder();
-                  }
-                }}
-                style={{ background: "transparent", border: "1px solid #D1453A66", borderRadius: 20, color: "#D1453A", cursor: "pointer", padding: "8px 16px", fontSize: 12.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}
+                onClick={confirmCancel}
+                style={{ background: UI.redTint, border: "none", borderRadius: 999, color: UI.red, cursor: "pointer", padding: narrow ? "9px 11px" : "9px 15px", fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", gap: 6, fontFamily: "inherit" }}
               >
-                <X size={13} /> Cancelar pedido
+                <X size={13} /> {!narrow && "Cancelar pedido"}
               </button>
             )}
-            <button onClick={onClose} style={{ background: "transparent", border: `1px solid ${LINE}`, borderRadius: "50%", color: ESPRESSO, cursor: "pointer", width: 36, height: 36, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <X size={17} />
-            </button>
+            <button onClick={onClose} style={{ ...stepBtn, width: 38, height: 38 }}><X size={17} /></button>
           </div>
         </div>
 
-        {/* Cuerpo: 3 columnas — categorías | productos | pedido (siempre visible) */}
-        <div style={{ display: "flex", flex: 1, overflow: "hidden" }}>
-          {/* Columna 1: categorías */}
-          <div style={{ width: 168, borderRight: `1px solid ${LINE}`, flexShrink: 0, background: CREAM, padding: "14px 10px", overflow: "auto" }}>
-            {allCatNames.map((c) => {
-              const active = cat === c;
-              return (
-                <button
-                  key={c}
-                  onClick={() => setCat(c)}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", padding: "10px 12px", borderRadius: 10, marginBottom: 4,
-                    border: "none", borderLeft: active ? `3px solid ${TERRACOTTA}` : "3px solid transparent", cursor: "pointer",
-                    background: active ? "rgba(184,92,56,0.09)" : "transparent",
-                    transition: "background 0.15s ease",
-                  }}
-                >
-                  <span style={{ fontSize: 15, flexShrink: 0, opacity: active ? 1 : 0.7 }}>
-                    {c === "Promociones" ? "🏷️" : (menuCats.find((mc) => mc.name === c)?.icon || "🍽️")}
-                  </span>
-                  <span style={{ fontSize: 12.5, fontWeight: active ? 700 : 500, letterSpacing: 0.2, color: active ? TERRACOTTA_DEEP : MUTED }}>
-                    {c}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Categorías */}
+        <div className="so-scroll" style={{ background: "#fff", borderBottom: `1px solid ${UI.line}`, padding: narrow ? "10px 14px" : "12px 22px", display: "flex", gap: 8, overflowX: "auto", flexShrink: 0 }}>
+          {allCatNames.map((c) => {
+            const active = cat === c;
+            return (
+              <button
+                key={c}
+                onClick={() => setCat(c)}
+                style={{
+                  flexShrink: 0, display: "flex", alignItems: "center", gap: 7, padding: "8px 15px", borderRadius: 999, cursor: "pointer", fontFamily: "inherit",
+                  fontWeight: 700, fontSize: 12.5, border: `1px solid ${active ? UI.green : UI.line}`,
+                  background: active ? UI.green : UI.soft, color: active ? "#fff" : UI.text,
+                  boxShadow: active ? "0 6px 14px rgba(18,161,0,0.25)" : "none",
+                }}
+              >
+                <span style={{ fontSize: 14 }}>{catIconOf(c)}</span> {c}
+              </button>
+            );
+          })}
+        </div>
 
-          {/* Columna 2: productos */}
-          <div style={{ flex: 1, padding: 20, overflow: "auto" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, marginBottom: 14, flexWrap: "wrap" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: MUTED, fontWeight: 600 }}>
-                <span>🏠</span>
-                <span style={{ opacity: 0.6 }}>/</span>
-                <span style={{ color: ESPRESSO, fontWeight: 700 }}>{cat}</span>
-              </div>
-              <div style={{ position: "relative", minWidth: 220, flex: "0 1 260px" }}>
-                <Search size={14} style={{ position: "absolute", left: 13, top: "50%", transform: "translateY(-50%)", color: MUTED }} />
-                <input
-                  placeholder="Buscar producto..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  style={{ width: "100%", padding: "10px 14px 10px 34px", borderRadius: 24, border: `1px solid ${LINE}`, fontSize: 13, boxSizing: "border-box", background: CARD, fontFamily: "inherit", color: ESPRESSO }}
-                />
-              </div>
+        {/* Cuerpo */}
+        <div style={{ display: "flex", flex: 1, overflow: "hidden", minHeight: 0 }}>
+          <div style={{ flex: 1, padding: narrow ? 14 : 20, overflow: "auto", minWidth: 0 }}>
+            <div style={{ position: "relative", marginBottom: 14, maxWidth: narrow ? "none" : 320 }}>
+              <Search size={15} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: UI.muted }} />
+              <input
+                placeholder="Buscar producto..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                style={{ width: "100%", padding: "11px 14px 11px 38px", borderRadius: 999, border: `1px solid ${UI.line}`, fontSize: 13, boxSizing: "border-box", background: "#fff", fontFamily: "inherit", color: UI.text }}
+              />
             </div>
             {cat === "Promociones" && listForCat.length === 0 && !search && (
-              <p style={{ fontSize: 13, color: MUTED }}>No hay promociones activas. Agrégalas en la pestaña "Promos".</p>
+              <p style={{ fontSize: 13, color: UI.muted }}>No hay promociones activas. Agrégalas en la pestaña "Promos".</p>
             )}
             {search && listForCat.length === 0 && (
-              <p style={{ fontSize: 13, color: MUTED }}>Sin resultados para "{search}".</p>
+              <p style={{ fontSize: 13, color: UI.muted }}>Sin resultados para "{search}".</p>
             )}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(175px, 1fr))", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: narrow ? "repeat(2, minmax(0, 1fr))" : "repeat(auto-fill, minmax(170px, 1fr))", gap: 12, paddingBottom: narrow ? 70 : 0 }}>
               {listForCat.map((m) => {
                 const inCart = cartQtyFor(m.id);
-                const catIcon = cat === "Promociones" ? "🏷️" : (menuCats.find((mc) => mc.name === cat)?.icon || "🍽️");
                 return (
                   <button
                     key={m.id}
                     className="so-elite"
                     onClick={() => handleItemClick(m)}
                     style={{
-                      display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0, padding: 0, borderRadius: 14,
-                      border: `1px solid ${inCart > 0 ? "rgba(184,92,56,0.35)" : LINE}`, cursor: "pointer", fontSize: 14, textAlign: "left", position: "relative",
-                      background: CARD, overflow: "hidden",
-                      boxShadow: "0 2px 10px rgba(74,55,40,0.06)", transition: "border-color 0.15s ease, transform 0.12s ease",
+                      display: "flex", flexDirection: "column", alignItems: "stretch", padding: 0, borderRadius: 18, cursor: "pointer", textAlign: "left", position: "relative",
+                      background: "#fff", overflow: "hidden", fontFamily: "inherit", color: UI.text,
+                      border: `1.5px solid ${inCart > 0 ? UI.green : UI.line}`, boxShadow: UI.shadow,
                     }}
                   >
                     {inCart > 0 && (
-                      <span style={{
-                        position: "absolute", top: 10, right: 10, color: "#fff", background: TERRACOTTA, borderRadius: "50%",
-                        width: 22, height: 22, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, zIndex: 2,
-                        boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
-                      }}>
+                      <span style={{ position: "absolute", top: 8, right: 8, color: "#fff", background: UI.green, borderRadius: 999, minWidth: 24, height: 24, padding: "0 6px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, zIndex: 2, boxShadow: "0 3px 8px rgba(18,161,0,0.4)" }}>
                         {inCart}
                       </span>
                     )}
                     <div style={{
-                      width: "100%", height: 92, flexShrink: 0,
+                      width: "100%", height: narrow ? 78 : 92, flexShrink: 0,
                       ...(m.photoUrl
                         ? { backgroundImage: `url(${m.photoUrl})`, backgroundSize: "cover", backgroundPosition: "center" }
-                        : { background: cat === "Promociones" ? "linear-gradient(160deg, #FBEEE2, #F5DCC4)" : `linear-gradient(160deg, ${CREAM_DEEP}, ${LINE})`, display: "flex", alignItems: "center", justifyContent: "center" }),
+                        : { background: UI.soft, display: "flex", alignItems: "center", justifyContent: "center" }),
                     }}>
-                      {!m.photoUrl && <span style={{ fontSize: 30, opacity: 0.45 }}>{catIcon}</span>}
+                      {!m.photoUrl && <span style={{ fontSize: 30, opacity: 0.55 }}>{catIconOf(cat)}</span>}
                     </div>
-                    <div style={{ padding: "10px 14px 13px", display: "flex", flexDirection: "column", gap: 6, width: "100%", boxSizing: "border-box" }}>
-                      <span style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, color: ESPRESSO, fontSize: 14.5, lineHeight: 1.25 }}>{m.name}</span>
-                      <span style={{ fontFamily: "'Fraunces', serif", fontStyle: "italic", fontWeight: 500, color: TERRACOTTA, fontSize: 14.5 }}>
-                        {money(m.price)}
-                      </span>
+                    <div style={{ padding: "10px 12px 12px", display: "flex", flexDirection: "column", gap: 5 }}>
+                      <span style={{ fontWeight: 700, fontSize: 13.5, lineHeight: 1.25 }}>{m.name}</span>
+                      <span style={{ fontWeight: 800, color: UI.greenDark, fontSize: 14.5 }}>{money(m.price)}</span>
                     </div>
                   </button>
                 );
@@ -2887,56 +2966,32 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
             </div>
           </div>
 
-          {/* Columna 3: pedido — siempre visible, como una terminal de punto de venta */}
-          <div style={{ width: 300, flexShrink: 0, borderLeft: `1px solid ${LINE}`, background: CARD, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-            <div style={{ padding: "18px 20px 14px", borderBottom: `1px solid ${LINE}` }}>
-              <div style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: 2, color: MUTED, textTransform: "uppercase" }}>Pedido actual</div>
-              <div style={{ fontFamily: "'Fraunces', serif", fontStyle: "italic", fontSize: 15, color: ESPRESSO, marginTop: 2 }}>
-                {itemCount} ítem{itemCount !== 1 ? "s" : ""}
-              </div>
+          {!narrow && (
+            <div style={{ width: 340, flexShrink: 0, borderLeft: `1px solid ${UI.line}`, background: "#fff", display: "flex", flexDirection: "column", minHeight: 0 }}>
+              {cartPanel}
             </div>
-            <div style={{ flex: 1, overflow: "auto", padding: 14 }}>
-              {items.length === 0 && (
-                <div style={{ textAlign: "center", padding: "40px 10px", color: MUTED, fontSize: 13 }}>
-                  Tocá un producto <br />para agregarlo aquí.
-                </div>
-              )}
-              {items.map((it) => (
-                <div key={it.menuId} style={{ marginBottom: 8, background: CREAM, borderRadius: 12, padding: "11px 12px", border: `1px solid ${LINE}` }}>
-                  <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 6 }}>
-                    <span style={{ fontSize: 13, fontWeight: 500, color: ESPRESSO, lineHeight: 1.3 }}>{it.name}</span>
-                    <span style={{ fontFamily: "'Fraunces', serif", fontStyle: "italic", fontSize: 14, color: TERRACOTTA, whiteSpace: "nowrap" }}>{money(it.price * it.qty)}</span>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
-                    <button onClick={() => onQty(it.menuId, -1)} style={{ width: 22, height: 22, borderRadius: "50%", border: `1px solid ${TERRACOTTA}`, background: "transparent", color: TERRACOTTA, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Minus size={11} /></button>
-                    <span style={{ minWidth: 14, textAlign: "center", fontSize: 12.5, fontWeight: 700, color: ESPRESSO }}>{it.qty}</span>
-                    <button onClick={() => onQty(it.menuId, 1)} style={{ width: 22, height: 22, borderRadius: "50%", border: `1px solid ${TERRACOTTA}`, background: "transparent", color: TERRACOTTA, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><Plus size={11} /></button>
-                  </div>
-                  <input placeholder="Nota (ej: sin cebolla)" value={it.notes} onChange={(e) => onNote(it.menuId, e.target.value)} style={{ marginTop: 7, width: "100%", fontSize: 11.5, padding: "6px 9px", borderRadius: 7, border: `1px solid ${LINE}`, boxSizing: "border-box", fontFamily: "inherit", background: CARD }} />
-                </div>
-              ))}
-            </div>
-            <div style={{ padding: "16px 20px", borderTop: `1px solid ${LINE}`, background: `linear-gradient(160deg, ${CREAM_DEEP}, #EFD9C4)`, flexShrink: 0 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 12 }}>
-                <span style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: 1.5, color: MUTED, textTransform: "uppercase" }}>Total</span>
-                <span style={{ fontFamily: "'Fraunces', serif", fontWeight: 500, fontSize: 24, color: ESPRESSO }}>{money(total)}</span>
-              </div>
-              <button
-                onClick={onSend}
-                disabled={!items.length}
-                style={{
-                  width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "13px 0", borderRadius: 12, border: "none",
-                  cursor: items.length ? "pointer" : "not-allowed",
-                  background: items.length ? TERRACOTTA : "rgba(74,55,40,0.15)",
-                  color: "#fff", fontWeight: 600, fontSize: 14, fontFamily: "'Work Sans', sans-serif",
-                  boxShadow: items.length ? "0 8px 20px rgba(140,69,48,0.28)" : "none",
-                }}
-              >
-                <Send size={15} /> {kitchenStatus ? "Actualizar cocina" : "Enviar a cocina"}
-              </button>
+          )}
+        </div>
+
+        {/* Móvil: barra inferior con el pedido */}
+        {narrow && (
+          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, background: "#fff", borderTop: `1px solid ${UI.line}`, padding: "10px 14px calc(10px + env(safe-area-inset-bottom, 0px))", display: "flex", alignItems: "center", gap: 10, zIndex: 5, boxShadow: "0 -8px 24px rgba(20,33,15,0.08)" }}>
+            <button onClick={() => setCartOpen(true)} style={{ flex: 1, textAlign: "left", background: UI.soft, border: "none", borderRadius: 14, padding: "9px 12px", cursor: "pointer", fontFamily: "inherit", color: UI.text }}>
+              <div style={{ fontSize: 11, color: UI.muted, fontWeight: 700 }}>{itemCount} ítem{itemCount !== 1 ? "s" : ""} · Ver pedido</div>
+              <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: -0.3 }}>{money(total)}</div>
+            </button>
+            <div style={{ flex: 1 }}>{sendBtn}</div>
+          </div>
+        )}
+
+        {/* Móvil: hoja del pedido */}
+        {narrow && cartOpen && (
+          <div onClick={() => setCartOpen(false)} style={{ position: "absolute", inset: 0, background: "rgba(20,33,15,0.45)", zIndex: 10, display: "flex", alignItems: "flex-end" }}>
+            <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxHeight: "88%", height: "88%", background: "#fff", borderRadius: "24px 24px 0 0", animation: "soSheetIn 0.25s ease", overflow: "hidden" }}>
+              {cartPanel}
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
     {wingItem && (
@@ -6191,15 +6246,15 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
   const todayRecords = clockRecords.filter((r) => new Date(r.time).toDateString() === today).slice().reverse();
   const alreadyMarkedToday = (empName) => todayRecords.some((r) => r.employee === empName);
 
-  const INK = "#F2ECD8";
-  const CARD = "#FBF7EA";
-  const CARD2 = "#F5EEDC";
+  const INK = "#F5F7F2";
+  const CARD = "#FFFFFF";
+  const CARD2 = "#FFFFFF";
   const GOLD = "#12A100";
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
-  const CREAM = "#000000";
-  const MUTED = "#5C7A3D";
-  const LINE = "rgba(18,161,0,0.14)";
+  const CREAM = "#14210F";
+  const MUTED = "#6B7A63";
+  const LINE = "rgba(20,33,15,0.09)";
 
   const monthPayroll = payments.filter((p) => p.time.slice(0, 7) === monthKey).reduce((sum, p) => sum + p.amount, 0);
 
@@ -6256,25 +6311,25 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
         @keyframes empFadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes empPulseDot { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
         .emp-card { animation: empFadeUp 0.35s ease; transition: transform 0.15s ease, box-shadow 0.15s ease; }
-        .emp-card:hover { transform: translateY(-3px); box-shadow: 0 16px 34px rgba(0,0,0,0.4); }
+        .emp-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(20,33,15,0.12); }
         .emp-chip { transition: all 0.15s ease; }
         .emp-chip:hover { transform: translateY(-1px); filter: brightness(1.08); }
       `}</style>
 
       {/* HERO */}
       <div style={{
-        background: `linear-gradient(160deg, ${INK}, #211710 60%, ${INK})`,
-        borderRadius: 22, padding: "26px 28px", marginBottom: 22, position: "relative", overflow: "hidden",
-        boxShadow: "0 18px 40px rgba(0,0,0,0.35)", border: `1px solid ${LINE}`,
+        background: "#FFFFFF",
+        borderRadius: 24, padding: "24px 26px", marginBottom: 18, position: "relative", overflow: "hidden",
+        boxShadow: "0 1px 2px rgba(20,33,15,0.05), 0 10px 28px rgba(20,33,15,0.07)", border: `1px solid ${LINE}`,
       }}>
         <div style={{ position: "absolute", top: -60, right: -60, width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle, rgba(18,161,0,0.10), transparent 70%)" }} />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14, position: "relative" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
               <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#27AE60", animation: "empPulseDot 1.6s infinite" }} />
-              <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 2.5, color: "#8FD9A8", textTransform: "uppercase" }}>Equipo en turno</span>
+              <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 2.5, color: "#0B7A00", textTransform: "uppercase" }}>Equipo en turno</span>
             </div>
-            <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 30, margin: 0, color: CREAM, letterSpacing: 0.2 }}>Personal y Nómina</h2>
+            <h2 style={{ fontWeight: 800, fontSize: 28, margin: 0, color: CREAM, letterSpacing: -0.5 }}>Personal y Nómina</h2>
             <div style={{ fontSize: 12, color: MUTED, marginTop: 3 }}>Turno: {SHIFT_START} a {SHIFT_END} · tolerancia {LATE_GRACE_MIN} min</div>
           </div>
           {employees.length > 0 && (
@@ -6291,7 +6346,7 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
             { label: "EQUIPO ACTIVO", value: activeEmployees.length, accent: "#3E7FD9" },
             { label: "PUNTUALIDAD DEL EQUIPO", value: teamPunctuality !== null ? `${teamPunctuality}%` : "—", accent: teamPunctuality !== null && teamPunctuality >= 90 ? "#27AE60" : teamPunctuality !== null && teamPunctuality >= 70 ? AMBER : "#C0392B" },
           ].map((s, i) => (
-            <div key={i} style={{ background: "rgba(18,161,0,0.035)", border: `1px solid ${LINE}`, borderRadius: 14, padding: "13px 16px", borderLeft: `3px solid ${s.accent}` }}>
+            <div key={i} style={{ background: "#F5F7F2", border: `1px solid ${LINE}`, borderRadius: 16, padding: "13px 16px", borderLeft: `3px solid ${s.accent}` }}>
               <div style={{ fontSize: 10, fontWeight: 700, color: MUTED, letterSpacing: 1, marginBottom: 5 }}>{s.label}</div>
               <div style={{ fontSize: 22, fontWeight: 800, color: CREAM }}>{s.value}</div>
             </div>
@@ -6302,11 +6357,11 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
       <PaydayBanner employees={employees} payments={payments} clockRecords={clockRecords} />
 
       {/* Agregar empleado */}
-      <div style={{ background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: `1px solid ${LINE}`, borderRadius: 18, padding: 20, marginBottom: 22 }}>
+      <div style={{ background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: `1px solid ${LINE}`, borderRadius: 20, padding: 20, marginBottom: 16, boxShadow: "0 1px 2px rgba(20,33,15,0.04), 0 8px 22px rgba(20,33,15,0.05)" }}>
         <div style={{ fontWeight: 800, fontSize: 14, color: CREAM, marginBottom: 12 }}>➕ Agregar nuevo empleado</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
           {ROLES.map((r) => (
-            <button key={r} onClick={() => setRole(r)} className="emp-chip" style={{ padding: "7px 14px", borderRadius: 20, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 12, background: role === r ? `linear-gradient(135deg, ${EMBER}, ${AMBER})` : "rgba(18,161,0,0.05)", color: role === r ? "#fff" : MUTED }}>
+            <button key={r} onClick={() => setRole(r)} className="emp-chip" style={{ padding: "7px 14px", borderRadius: 20, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 12, background: role === r ? `${GOLD}` : "rgba(18,161,0,0.05)", color: role === r ? "#fff" : MUTED }}>
               {ROLE_ICONS[r]} {r}
             </button>
           ))}
@@ -6315,7 +6370,7 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
           <input placeholder="Nombre del empleado" value={name} onChange={(e) => setName(e.target.value)} style={{ ...empInp(LINE, CREAM), maxWidth: 180 }} />
           <input placeholder="Teléfono (opcional)" value={phone} onChange={(e) => setPhone(e.target.value)} style={{ ...empInp(LINE, CREAM), maxWidth: 150 }} />
           <input placeholder="Pago por día (C$)" type="number" value={wage} onChange={(e) => setWage(e.target.value)} style={{ ...empInp(LINE, CREAM), maxWidth: 140 }} />
-          <button onClick={() => { onAdd(name, wage, role, phone); setName(""); setWage(""); setPhone(""); }} disabled={!name} style={{ padding: "0 18px", border: "none", borderRadius: 10, background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: name ? 1 : 0.5, boxShadow: "0 6px 16px rgba(193,39,45,0.3)" }}>Agregar</button>
+          <button onClick={() => { onAdd(name, wage, role, phone); setName(""); setWage(""); setPhone(""); }} disabled={!name} style={{ padding: "0 18px", border: "none", borderRadius: 10, background: `${GOLD}`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: name ? 1 : 0.5, boxShadow: "0 6px 16px rgba(193,39,45,0.3)" }}>Agregar</button>
         </div>
       </div>
 
@@ -6330,7 +6385,7 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
           disabled={!selected || alreadyMarkedToday(selected)}
           onClick={() => onClockIn(selected)}
           className="emp-chip"
-          style={{ padding: "10px 18px", border: "none", borderRadius: 10, background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: selected && !alreadyMarkedToday(selected) ? 1 : 0.5 }}
+          style={{ padding: "10px 18px", border: "none", borderRadius: 10, background: `${GOLD}`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: selected && !alreadyMarkedToday(selected) ? 1 : 0.5 }}
         >
           Marcar entrada
         </button>
@@ -6340,13 +6395,13 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
       </div>
 
       {/* Marcar falta */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 24, alignItems: "center", background: "rgba(248,113,113,0.06)", border: "1px solid #C0392B", borderRadius: 18, padding: 16 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 24, alignItems: "center", background: "#FFF6F5", border: "1px solid #F1C7C3", borderRadius: 18, padding: 16 }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: "#C0392B", marginRight: 4 }}>🚫 Marcar falta:</span>
         <select value={absentSelected} onChange={(e) => setAbsentSelected(e.target.value)} style={{ ...empInp(LINE, CREAM), maxWidth: 220 }}>
           <option value="">Selecciona un empleado</option>
           {employees.map((e) => <option key={e.id} value={e.name}>{e.name}</option>)}
         </select>
-        <input type="date" value={absentDate} onChange={(e) => setAbsentDate(e.target.value)} style={{ ...empInp(LINE, CREAM), maxWidth: 150, colorScheme: "dark" }} />
+        <input type="date" value={absentDate} onChange={(e) => setAbsentDate(e.target.value)} style={{ ...empInp(LINE, CREAM), maxWidth: 150, colorScheme: "light" }} />
         <button
           disabled={!absentSelected}
           onClick={() => onMarkAbsence(absentSelected, absentDate)}
@@ -6391,18 +6446,18 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
             <div key={emp.id} className="emp-card" style={{
               background: `linear-gradient(175deg, ${CARD}, ${CARD2})`,
               border: st.owed > 0 && !isInactive ? `1.5px solid ${AMBER}77` : `1px solid ${LINE}`,
-              borderRadius: 18, overflow: "hidden", opacity: isInactive ? 0.55 : 1,
+              borderRadius: 20, overflow: "hidden", opacity: isInactive ? 0.55 : 1, boxShadow: "0 1px 2px rgba(20,33,15,0.04), 0 8px 22px rgba(20,33,15,0.05)",
             }}>
               <button
                 onClick={() => setExpanded(isOpen ? null : emp.id)}
                 style={{ width: "100%", display: "flex", alignItems: "center", gap: 14, padding: 16, border: "none", background: "none", cursor: "pointer", textAlign: "left" }}
               >
-                <div style={{ width: 48, height: 48, borderRadius: 14, background: avatarColor(emp.name), color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 16, flexShrink: 0, boxShadow: `0 6px 14px ${avatarColor(emp.name)}55` }}>
+                <div style={{ width: 48, height: 48, borderRadius: "50%", background: avatarColor(emp.name), color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 16, flexShrink: 0, boxShadow: `0 6px 14px ${avatarColor(emp.name)}55` }}>
                   {initials(emp.name)}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <span style={{ fontWeight: 800, fontSize: 15.5, color: CREAM, fontFamily: "'Fraunces', serif" }}>{emp.name}</span>
+                    <span style={{ fontWeight: 800, fontSize: 15.5, color: CREAM }}>{emp.name}</span>
                     <span style={{ fontSize: 10, fontWeight: 700, background: "rgba(18,161,0,0.06)", color: MUTED, padding: "2px 9px", borderRadius: 20 }}>{ROLE_ICONS[emp.role] || "👤"} {emp.role || "Personal"}</span>
                     {isInactive && <span style={{ fontSize: 10, fontWeight: 700, background: "rgba(193,39,45,0.15)", color: "#C0392B", padding: "2px 9px", borderRadius: 20 }}>Inactivo</span>}
                   </div>
@@ -6512,33 +6567,37 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
         })}
       </div>
 
-      <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#8a7a63", marginTop: 24 }}>Registros de hoy</h3>
-      {todayRecords.length === 0 && <p style={{ color: "#8a7a63" }}>Nadie ha marcado entrada ni falta todavía hoy.</p>}
-      {todayRecords.map((r) => (
-        <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #E5D9C3", fontSize: 14 }}>
-          <span>{r.employee}</span>
-          <span>{r.absent ? "—" : new Date(r.time).toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}</span>
-          {r.absent ? (
-            <span style={{ color: "#791F1F", background: "#FCEBEB", padding: "2px 8px", borderRadius: 6, fontSize: 12, fontWeight: 700 }}>🚫 Falta</span>
-          ) : r.late ? (
-            <span style={{ color: "#791F1F", background: "#FCEBEB", padding: "2px 8px", borderRadius: 6, fontSize: 12, fontWeight: 700 }}>Tarde ({r.minsLate} min)</span>
-          ) : (
-            <span style={{ color: "#3B6D11", background: "#EAF3DE", padding: "2px 8px", borderRadius: 6, fontSize: 12, fontWeight: 700 }}>A tiempo</span>
-          )}
-          <button
-            onClick={() => { if (window.confirm(`¿Borrar este registro de ${r.employee}?`)) onDeleteClockRecord(r.id); }}
-            style={{ background: "none", border: "none", color: "#D1453A", cursor: "pointer", fontSize: 12, fontWeight: 700 }}
-          >
-            ✕
-          </button>
+      <div style={{ background: "#fff", borderRadius: 20, padding: "16px 18px", marginTop: 24, border: `1px solid ${LINE}`, boxShadow: "0 1px 2px rgba(20,33,15,0.04), 0 8px 22px rgba(20,33,15,0.05)" }}>
+        <div style={{ fontSize: 14, fontWeight: 800, color: CREAM, marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ width: 8, height: 8, borderRadius: "50%", background: GOLD }} /> Registros de hoy
         </div>
-      ))}
+        {todayRecords.length === 0 && <p style={{ color: MUTED, fontSize: 13, margin: "8px 0 2px" }}>Nadie ha marcado entrada ni falta todavía hoy.</p>}
+        {todayRecords.map((r) => (
+          <div key={r.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "10px 0", borderBottom: `1px solid ${LINE}`, fontSize: 14 }}>
+            <span style={{ fontWeight: 700, flex: 1, minWidth: 0 }}>{r.employee}</span>
+            <span style={{ color: MUTED, fontSize: 13 }}>{r.absent ? "—" : new Date(r.time).toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}</span>
+            {r.absent ? (
+              <span style={{ color: "#A5302A", background: "rgba(209,69,58,0.12)", padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 800 }}>Falta</span>
+            ) : r.late ? (
+              <span style={{ color: "#9A5A12", background: "rgba(232,134,46,0.16)", padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 800 }}>Tarde ({r.minsLate} min)</span>
+            ) : (
+              <span style={{ color: "#0B7A00", background: "rgba(18,161,0,0.12)", padding: "3px 10px", borderRadius: 999, fontSize: 12, fontWeight: 800 }}>A tiempo</span>
+            )}
+            <button
+              onClick={() => { if (window.confirm(`¿Borrar este registro de ${r.employee}?`)) onDeleteClockRecord(r.id); }}
+              style={{ background: "none", border: "none", color: UI.red, cursor: "pointer", fontSize: 13, fontWeight: 800 }}
+            >
+              ✕
+            </button>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 function empInp(line, cream) {
-  return { padding: 9, borderRadius: 9, border: `1px solid ${line}`, background: "rgba(18,161,0,0.03)", color: cream, fontSize: 13, fontFamily: "inherit" };
+  return { padding: "10px 12px", borderRadius: 12, border: `1px solid ${line}`, background: "#fff", color: cream, fontSize: 13, fontFamily: "inherit" };
 }
 function EmployeeEditForm({ employee, onSave, onCancel }) {
   const [name, setName] = useState(employee.name);
