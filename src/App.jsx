@@ -121,6 +121,14 @@ function fiadoCollections(sales, start, end) {
   const byMethod = (m) => inRange.filter((s) => (s.fiadoPaidMethod || "Efectivo") === m).reduce((sum, s) => sum + s.total, 0);
   return { efectivo: byMethod("Efectivo"), tarjeta: byMethod("Tarjeta"), transferencia: byMethod("Transferencia"), count: inRange.length };
 }
+// Monto de una venta que corresponde a un método de pago. Los encargos pagados con varios
+// métodos (ej. anticipo por transferencia + saldo en efectivo) guardan `splitPayments`.
+function saleAmountByMethod(s, method) {
+  if (Array.isArray(s.splitPayments) && s.splitPayments.length) {
+    return s.splitPayments.filter((p) => p.method === method).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+  }
+  return s.method === method ? s.total : 0;
+}
 const WEEKDAY_NAMES = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 // Clasifica día por día el periodo [start, end] para un empleado: trabajado / falta / descanso / pendiente (futuro).
 // restDay es 0-6 (domingo=0) o null si no tiene día de descanso fijo.
@@ -296,6 +304,7 @@ export default function App() {
   const [audioReady, setAudioReady] = useState(false);
   const [notifPermission, setNotifPermission] = useState(() => (typeof Notification !== "undefined" ? Notification.permission : "unsupported"));
   const skipNextPoll = useRef(false);
+  const lastUpdatedRef = useRef(null); // updated_at (ms) de la última versión que este dispositivo ya tiene
   const initRef = useRef(false);
   const audioCtxRef = useRef(null);
   const prevStatusRef = useRef(null);
@@ -386,15 +395,17 @@ export default function App() {
     if (!branchId) return;
     setState(next);
     skipNextPoll.current = true;
+    const stamp = new Date().toISOString();
     const { error } = await supabase.from("pos_state").upsert({
       id: branchId,
       value: JSON.stringify(next),
-      updated_at: new Date().toISOString(),
+      updated_at: stamp,
     });
     if (error) {
       setConnStatus("Error al guardar");
       setConnError(error.message || JSON.stringify(error));
     } else {
+      lastUpdatedRef.current = new Date(stamp).getTime();
       setConnStatus("Conectado");
       setConnError(null);
       setLastSync(new Date());
@@ -405,12 +416,13 @@ export default function App() {
     if (!branchId) return;
     let alive = true;
     async function load() {
-      const { data, error } = await supabase.from("pos_state").select("value").eq("id", branchId).maybeSingle();
+      const { data, error } = await supabase.from("pos_state").select("value, updated_at").eq("id", branchId).maybeSingle();
       if (error) {
         setConnStatus("Error al cargar");
         setConnError(error.message || JSON.stringify(error));
       } else if (data && alive) {
         setState(JSON.parse(data.value));
+        lastUpdatedRef.current = data.updated_at ? new Date(data.updated_at).getTime() : null;
         setConnStatus("Conectado");
         setConnError(null);
         setLastSync(new Date());
@@ -425,12 +437,29 @@ export default function App() {
         skipNextPoll.current = false;
         return;
       }
-      const { data, error } = await supabase.from("pos_state").select("value").eq("id", branchId).maybeSingle();
+      // 1) Consulta liviana: solo la fecha de última modificación (unos pocos bytes).
+      const head = await supabase.from("pos_state").select("updated_at").eq("id", branchId).maybeSingle();
+      if (head.error) {
+        setConnStatus("Error al sincronizar");
+        setConnError(head.error.message || JSON.stringify(head.error));
+        return;
+      }
+      if (!alive) return;
+      const remoteTs = head.data && head.data.updated_at ? new Date(head.data.updated_at).getTime() : null;
+      if (remoteTs !== null && remoteTs === lastUpdatedRef.current) {
+        setConnStatus("Conectado");
+        setConnError(null);
+        setLastSync(new Date());
+        return;
+      }
+      // 2) Hubo cambios (o no hay fecha): ahora sí baja el estado completo.
+      const { data, error } = await supabase.from("pos_state").select("value, updated_at").eq("id", branchId).maybeSingle();
       if (error) {
         setConnStatus("Error al sincronizar");
         setConnError(error.message || JSON.stringify(error));
       } else if (data && alive) {
         setState(JSON.parse(data.value));
+        lastUpdatedRef.current = data.updated_at ? new Date(data.updated_at).getTime() : null;
         setConnStatus("Conectado");
         setConnError(null);
         setLastSync(new Date());
@@ -469,6 +498,45 @@ export default function App() {
         });
     }
   }, [loaded]);
+
+  // Respaldo automático: una copia diaria del estado en pos_state (id "__backup__<sucursal>__<fecha>").
+  // Se conservan los últimos 7 días. Para restaurar: copiar el `value` de la fila del día al registro de la sucursal.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const backupDoneRef = useRef(null);
+  useEffect(() => {
+    if (!loaded || !branchId) return;
+    async function runBackup() {
+      const day = new Date().toLocaleDateString("en-CA");
+      const key = `${branchId}|${day}`;
+      if (backupDoneRef.current === key) return;
+      backupDoneRef.current = key;
+      try {
+        const backupId = `__backup__${branchId}__${day}`;
+        const { data: existing } = await supabase.from("pos_state").select("id").eq("id", backupId).maybeSingle();
+        if (!existing) {
+          await supabase.from("pos_state").insert({ id: backupId, value: JSON.stringify(stateRef.current) });
+        }
+        const { data: all } = await supabase.from("pos_state").select("id").like("id", `__backup__${branchId}__%`).order("id", { ascending: false });
+        const old = (all || []).map((r) => r.id).slice(7);
+        if (old.length) await supabase.from("pos_state").delete().in("id", old);
+      } catch (e) {}
+    }
+    runBackup();
+    const iv = setInterval(runBackup, 30 * 60 * 1000);
+    return () => clearInterval(iv);
+  }, [loaded, branchId]);
+
+  function downloadBackup() {
+    const stamp = new Date().toLocaleDateString("en-CA");
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `respaldo_sabor_${branchId}_${stamp}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   const tables = Array.isArray(state.tables) ? state.tables : emptyTables();
   const sections = Array.isArray(state.sections) && state.sections.length ? state.sections : DEFAULT_SECTIONS;
@@ -589,11 +657,16 @@ export default function App() {
       payments = [...payments, { id: Date.now(), amount: balance, method: settleMethod || "Efectivo", note: "Liquidación al entregar", time: new Date().toISOString() }];
     }
     const finalMethod = balance > 0 ? settleMethod : (payments.length ? payments[payments.length - 1].method : "Efectivo");
+    // Desglose real por método de pago (para que Caja y Reportes no cuenten todo con un solo método)
+    const paidSum = payments.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const splitPayments = paidSum > 0
+      ? payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method || "Efectivo", amount: Math.round((Number(p.amount) * total / paidSum) * 100) / 100 }))
+      : [];
     const sale = {
       id: Date.now(), folio: salesLog.length + 1, kind: "encargo", ref: e.customer,
       items: e.items && e.items.length ? e.items : [{ menuId: `encargo-${e.id}`, name: e.description || "Encargo especial", price: total, qty: 1 }],
       subtotal: total, discountAmount: 0, discountLabel: null, total, tip: 0,
-      method: finalMethod, bank: (finalMethod === "Tarjeta" || finalMethod === "Transferencia") && settleBank ? settleBank : null,
+      method: finalMethod, splitPayments, bank: (finalMethod === "Tarjeta" || finalMethod === "Transferencia") && settleBank ? settleBank : null,
       time: new Date().toISOString(),
     };
     const invResult = e.items && e.items.length ? deductInventoryForSale(e.items) : null;
@@ -1083,6 +1156,19 @@ export default function App() {
                   <span title="Las notificaciones del sistema están activas" style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`, fontWeight: 700, fontSize: 12, color: "#2E7D32" }}>
                     🔔 Notificaciones activas
                   </span>
+                )}
+                {adminUnlocked && (
+                  <button
+                    onClick={downloadBackup}
+                    title="Descargar una copia de todos los datos de esta sucursal"
+                    className="shell-nav-btn"
+                    style={{
+                      display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`,
+                      cursor: "pointer", fontWeight: 700, fontSize: 12, background: "transparent", color: SHELL_MUTED,
+                    }}
+                  >
+                    💾 Respaldo
+                  </button>
                 )}
                 <button
                   onClick={() => { playReadyBeep(); }}
@@ -3101,9 +3187,9 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
     );
   }
 
-  const cashSalesDirect = sales.filter((s) => new Date(s.time) >= new Date(active.openedAt) && s.method === "Efectivo").reduce((sum, s) => sum + s.total, 0);
-  const cardSalesDirect = sales.filter((s) => new Date(s.time) >= new Date(active.openedAt) && s.method === "Tarjeta").reduce((sum, s) => sum + s.total, 0);
-  const transferSalesDirect = sales.filter((s) => new Date(s.time) >= new Date(active.openedAt) && s.method === "Transferencia").reduce((sum, s) => sum + s.total, 0);
+  const cashSalesDirect = sales.filter((s) => new Date(s.time) >= new Date(active.openedAt)).reduce((sum, s) => sum + saleAmountByMethod(s, "Efectivo"), 0);
+  const cardSalesDirect = sales.filter((s) => new Date(s.time) >= new Date(active.openedAt)).reduce((sum, s) => sum + saleAmountByMethod(s, "Tarjeta"), 0);
+  const transferSalesDirect = sales.filter((s) => new Date(s.time) >= new Date(active.openedAt)).reduce((sum, s) => sum + saleAmountByMethod(s, "Transferencia"), 0);
   const fiadoCollected = fiadoCollections(sales, new Date(active.openedAt), new Date());
   const cashSales = cashSalesDirect + fiadoCollected.efectivo;
   const cardSales = cardSalesDirect + fiadoCollected.tarjeta;
@@ -3274,9 +3360,9 @@ function printSessionReport(session, sales, expenses) {
   const end = session.closedAt ? new Date(session.closedAt) : new Date();
   const sessionSales = sales.filter((s) => new Date(s.time) >= start && new Date(s.time) <= end);
   const sessionExpenses = expenses.filter((e) => new Date(e.time) >= start && new Date(e.time) <= end);
-  const cashDirect = sessionSales.filter((s) => s.method === "Efectivo").reduce((sum, s) => sum + s.total, 0);
-  const card = sessionSales.filter((s) => s.method === "Tarjeta").reduce((sum, s) => sum + s.total, 0);
-  const transfer = sessionSales.filter((s) => s.method === "Transferencia").reduce((sum, s) => sum + s.total, 0);
+  const cashDirect = sessionSales.reduce((sum, s) => sum + saleAmountByMethod(s, "Efectivo"), 0);
+  const card = sessionSales.reduce((sum, s) => sum + saleAmountByMethod(s, "Tarjeta"), 0);
+  const transfer = sessionSales.reduce((sum, s) => sum + saleAmountByMethod(s, "Transferencia"), 0);
   const fiadoCollected = fiadoCollections(sales, start, end);
   const cash = cashDirect + fiadoCollected.efectivo;
   const expensesTotal = sessionExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
@@ -6807,9 +6893,9 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
   const q2Payroll = payrollInDayRange(16, lastDayOfMonth);
 
   const dayFiadoCollected = fiadoCollections(salesLog || sales, new Date(selectedDate + "T00:00:00"), new Date(selectedDate + "T23:59:59"));
-  const cashToday = todaySales.filter((s) => s.method === "Efectivo").reduce((sum, s) => sum + s.total, 0) + dayFiadoCollected.efectivo;
-  const cardToday = todaySales.filter((s) => s.method === "Tarjeta").reduce((sum, s) => sum + s.total, 0) + dayFiadoCollected.tarjeta;
-  const transferToday = todaySales.filter((s) => s.method === "Transferencia").reduce((sum, s) => sum + s.total, 0) + dayFiadoCollected.transferencia;
+  const cashToday = todaySales.reduce((sum, s) => sum + saleAmountByMethod(s, "Efectivo"), 0) + dayFiadoCollected.efectivo;
+  const cardToday = todaySales.reduce((sum, s) => sum + saleAmountByMethod(s, "Tarjeta"), 0) + dayFiadoCollected.tarjeta;
+  const transferToday = todaySales.reduce((sum, s) => sum + saleAmountByMethod(s, "Transferencia"), 0) + dayFiadoCollected.transferencia;
   const avgTicket = count > 0 ? income / count : 0;
   const hourlyMap = {};
   todaySales.forEach((s) => {
@@ -7698,139 +7784,6 @@ function CuentaCard({ o, onCharge }) {
         >
           {btnLabel}
         </button>
-      </div>
-    </div>
-  );
-}
-  const receiptText = [
-    RESTAURANT_NAME,
-    date.toLocaleString("es-NI"),
-    sale.ref,
-    "",
-    ...sale.items.map((it) => `${it.qty}x ${it.name} - ${money(it.price * it.qty)}`),
-    "",
-    ...(sale.discountAmount > 0 ? [`Subtotal: ${money(sale.subtotal)}`, `Descuento (${sale.discountLabel}): -${money(sale.discountAmount)}`] : []),
-    `Total: ${money(sale.total)}`,
-    `Pago: ${methodLabel(sale)}`,
-    "",
-    "¡Gracias por su compra!",
-  ].join("\n");
-
-  function sendWhatsapp() {
-    const digits = contact.replace(/[^0-9]/g, "");
-    const url = digits
-      ? `https://wa.me/${digits}?text=${encodeURIComponent(receiptText)}`
-      : `https://api.whatsapp.com/send?text=${encodeURIComponent(receiptText)}`;
-    window.open(url, "_blank");
-  }
-  function sendEmail() {
-    const url = `mailto:${contact.includes("@") ? contact : ""}?subject=${encodeURIComponent("Recibo - " + RESTAURANT_NAME)}&body=${encodeURIComponent(receiptText)}`;
-    window.open(url, "_blank");
-  }
-
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 16 }}>
-      <div style={{ background: "#fff", borderRadius: 12, width: "100%", maxWidth: 320, overflow: "hidden" }}>
-        <div id="printable-receipt" style={{ padding: 0, fontFamily: "'Courier New', monospace", fontSize: 13, background: "#fff" }}>
-          <div style={{ background: "linear-gradient(135deg, #D1453A, #E8862E)", padding: "18px 16px 14px", textAlign: "center" }}>
-            <div style={{ fontSize: 26, marginBottom: 2 }}>🍔🍗</div>
-            <div style={{ color: "#fff", fontWeight: 800, fontSize: 16, letterSpacing: 0.5, textShadow: "0 1px 2px rgba(0,0,0,0.2)" }}>{RESTAURANT_NAME}</div>
-            <div style={{ color: "#FFF3E0", fontSize: 10, marginTop: 3, letterSpacing: 0.5 }}>MASATEPE · MASAYA · NICARAGUA</div>
-            {sale.folio && <div style={{ color: "#fff", fontSize: 11, marginTop: 6, fontWeight: 800, background: "rgba(0,0,0,0.2)", display: "inline-block", padding: "2px 12px", borderRadius: 20 }}>TICKET #{String(sale.folio).padStart(5, "0")}</div>}
-          </div>
-          <div style={{ padding: "14px 16px 0" }}>
-            <div style={{ textAlign: "center", fontSize: 11, color: "#666", marginBottom: 10 }}>{date.toLocaleString("es-NI", { dateStyle: "long", timeStyle: "short" })}</div>
-            <div style={{ borderTop: "2px dashed #E5D9C3", margin: "6px 0 10px" }} />
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-              <span style={{ fontWeight: 800, fontSize: 14 }}>{sale.ref}</span>
-              <span style={{ fontSize: 10, fontWeight: 700, color: "#fff", background: sale.kind === "delivery" ? "#2E7D32" : "#C1531F", padding: "3px 8px", borderRadius: 20 }}>
-                {sale.kind === "delivery" ? "🛵 DELIVERY" : "🍽️ MESA"}
-              </span>
-            </div>
-            <div style={{ display: "flex", fontSize: 10, color: "#8a7a63", fontWeight: 800, marginBottom: 6, borderBottom: "1px solid #EEE", paddingBottom: 4 }}>
-              <span style={{ flex: 1 }}>PRODUCTO</span>
-              <span style={{ width: 30, textAlign: "center" }}>CANT</span>
-              <span style={{ width: 65, textAlign: "right" }}>SUBTOTAL</span>
-            </div>
-            {sale.items.map((it) => (
-              <div key={it.menuId} style={{ marginBottom: 6 }}>
-                <div style={{ display: "flex" }}>
-                  <span style={{ flex: 1, fontWeight: 600 }}>{it.name}</span>
-                  <span style={{ width: 30, textAlign: "center" }}>{it.qty}</span>
-                  <span style={{ width: 65, textAlign: "right", fontWeight: 700 }}>{money(it.price * it.qty)}</span>
-                </div>
-                {it.notes && <div style={{ fontSize: 10, color: "#C1531F", fontStyle: "italic" }}>↳ {it.notes}</div>}
-              </div>
-            ))}
-            <div style={{ borderTop: "1px dashed #E5D9C3", margin: "10px 0 8px" }} />
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#8a7a63" }}>
-              <span>Subtotal</span><span>{money(sale.subtotal || sale.total)}</span>
-            </div>
-            {sale.discountAmount > 0 && (
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#D1453A", fontWeight: 700 }}>
-                <span>🏷️ Descuento ({sale.discountLabel})</span><span>-{money(sale.discountAmount)}</span>
-              </div>
-            )}
-            <div style={{ background: "#000000", borderRadius: 8, padding: "10px 14px", margin: "8px 0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ color: "#12A100", fontWeight: 700, fontSize: 12, letterSpacing: 1 }}>TOTAL</span>
-              <span style={{ color: "#fff", fontWeight: 800, fontSize: 20 }}>{money(sale.total)}</span>
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, background: "#FFF3E0", padding: "6px 10px", borderRadius: 6, border: "1px solid #12A100" }}>
-              <span>💳 Forma de pago</span><span style={{ fontWeight: 800 }}>{methodLabel(sale)}</span>
-            </div>
-            {sale.tip > 0 && (
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginTop: 6, color: "#2E7D32", fontWeight: 700 }}>
-                <span>🙌 Propina</span><span>{money(sale.tip)}</span>
-              </div>
-            )}
-          </div>
-          <div style={{ textAlign: "center", padding: "16px 16px 18px" }}>
-            <div style={{ borderTop: "2px dashed #E5D9C3", marginBottom: 12 }} />
-            <div style={{ fontSize: 13, fontWeight: 800, color: "#D1453A" }}>¡Gracias por su compra! 🙏</div>
-            <div style={{ fontSize: 10, color: "#8a7a63", marginTop: 3 }}>Vuelva pronto — le esperamos con gusto</div>
-            <div style={{ fontSize: 16, marginTop: 8, letterSpacing: 3 }}>🌿 🍔 🌿</div>
-            <div style={{ textAlign: "center", marginTop: 16, paddingTop: 14, borderTop: "2px dashed #ccc" }}>
-              <div style={{ fontSize: 26, lineHeight: 1 }}>🍴🥄</div>
-              <div style={{ fontWeight: 800, fontSize: 15, color: "#E8862E", letterSpacing: 0.5, marginTop: 6 }}>El Sabor de lo Nuestro</div>
-              <div style={{ fontSize: 10, color: "#8a7a63", letterSpacing: 3, marginTop: 2, fontWeight: 700 }}>MASATEPE</div>
-            </div>
-          </div>
-        </div>
-        <div style={{ padding: "0 12px 12px" }}>
-          <input
-            placeholder="Número WhatsApp o correo (opcional)"
-            value={contact}
-            onChange={(e) => setContact(e.target.value)}
-            style={{ width: "100%", padding: 9, borderRadius: 6, border: "1px solid #E5D9C3", fontSize: 13, boxSizing: "border-box", marginBottom: 8 }}
-          />
-          <div style={{ display: "flex", gap: 8 }}>
-            <button onClick={sendWhatsapp} style={{ flex: 1, padding: 9, borderRadius: 8, border: "none", background: "#25D366", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
-              WhatsApp
-            </button>
-            <button onClick={sendEmail} style={{ flex: 1, padding: 9, borderRadius: 8, border: "none", background: "#000000", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
-              Correo
-            </button>
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8, padding: 12, borderTop: "1px solid #eee" }}>
-          <button onClick={onClose} style={{ flex: 1, padding: 10, borderRadius: 8, border: "1px solid #E5D9C3", background: "#fff", cursor: "pointer" }}>Cerrar</button>
-          <button
-            onClick={() => {
-              const content = document.getElementById("printable-receipt").outerHTML;
-              const w = window.open("", "_blank", "width=320,height=600");
-              w.document.write(`<html><head><title>Recibo</title><style>
-                @page { size: 80mm auto; margin: 4mm; }
-                body { font-family: monospace; font-size: 12px; }
-              </style></head><body>${content}</body></html>`);
-              w.document.close();
-              w.focus();
-              w.print();
-            }}
-            style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 10, borderRadius: 8, border: "none", background: "#D1453A", color: "#fff", fontWeight: 700, cursor: "pointer" }}
-          >
-            <Printer size={16} /> Imprimir
-          </button>
-        </div>
       </div>
     </div>
   );
