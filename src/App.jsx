@@ -2773,6 +2773,15 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
   const listForCat = search ? baseList.filter((m) => m.name.toLowerCase().includes(search.toLowerCase())) : baseList;
   const cartQtyFor = (menuId) => items.filter((it) => it.menuId === menuId || String(it.menuId).startsWith(String(menuId) + "-")).reduce((s, it) => s + it.qty, 0);
   const catIconOf = (c) => (c === "Promociones" ? "🏷️" : (menuCats.find((mc) => mc.name === c)?.icon || "🍽️"));
+  const catCount = (c) => (c === "Promociones" ? (promotions || []).length : activeItems.filter((m) => m.cat === c).length);
+  // Cuántos productos de cada categoría ya están en el pedido (para no perderse)
+  const cartByCat = {};
+  items.forEach((it) => {
+    const mi = menuItems.find((m) => it.menuId === m.id || String(it.menuId).startsWith(String(m.id) + "-"));
+    if (mi && mi.cat) cartByCat[mi.cat] = (cartByCat[mi.cat] || 0) + it.qty;
+  });
+  const prodRef = useRef(null);
+  useEffect(() => { if (prodRef.current) prodRef.current.scrollTop = 0; }, [cat]);
 
   function handleItemClick(m) {
     if (m.cat === "Chicken Mood" && m.name.toLowerCase().includes("alita")) {
@@ -2890,30 +2899,63 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
           </div>
         </div>
 
-        {/* Categorías */}
-        <div className="so-scroll" style={{ background: "#fff", borderBottom: `1px solid ${UI.line}`, padding: narrow ? "10px 14px" : "12px 22px", display: "flex", gap: 8, overflowX: "auto", flexShrink: 0 }}>
-          {allCatNames.map((c) => {
-            const active = cat === c;
-            return (
-              <button
-                key={c}
-                onClick={() => setCat(c)}
-                style={{
-                  flexShrink: 0, display: "flex", alignItems: "center", gap: 7, padding: "8px 15px", borderRadius: 999, cursor: "pointer", fontFamily: "inherit",
-                  fontWeight: 700, fontSize: 12.5, border: `1px solid ${active ? UI.green : UI.line}`,
-                  background: active ? UI.green : UI.soft, color: active ? "#fff" : UI.text,
-                  boxShadow: active ? "0 6px 14px rgba(18,161,0,0.25)" : "none",
-                }}
-              >
-                <span style={{ fontSize: 14 }}>{catIconOf(c)}</span> {c}
-              </button>
-            );
-          })}
-        </div>
+        {/* Categorías en celular: todas visibles, en varias filas */}
+        {narrow && (
+          <div style={{ background: "#fff", borderBottom: `1px solid ${UI.line}`, padding: "10px 12px", display: "flex", flexWrap: "wrap", gap: 6, flexShrink: 0, maxHeight: "34%", overflowY: "auto" }}>
+            {allCatNames.map((c) => {
+              const active = cat === c;
+              return (
+                <button
+                  key={c}
+                  onClick={() => setCat(c)}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 5, padding: "7px 11px", borderRadius: 999, cursor: "pointer", fontFamily: "inherit",
+                    fontWeight: 700, fontSize: 12, border: `1px solid ${active ? UI.green : UI.line}`,
+                    background: active ? UI.green : UI.soft, color: active ? "#fff" : UI.text,
+                  }}
+                >
+                  <span style={{ fontSize: 13 }}>{catIconOf(c)}</span> {c}
+                  {cartByCat[c] > 0 && (
+                    <span style={{ background: active ? "#fff" : UI.green, color: active ? UI.greenDark : "#fff", borderRadius: 999, minWidth: 16, height: 16, padding: "0 4px", fontSize: 10, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{cartByCat[c]}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Cuerpo */}
         <div style={{ display: "flex", flex: 1, overflow: "hidden", minHeight: 0 }}>
-          <div style={{ flex: 1, padding: narrow ? 14 : 20, overflow: "auto", minWidth: 0 }}>
+          {!narrow && (
+            <div style={{ width: 208, flexShrink: 0, background: "#fff", borderRight: `1px solid ${UI.line}`, padding: "12px 10px", overflowY: "auto" }}>
+              <div style={{ fontSize: 10.5, fontWeight: 800, color: UI.muted, letterSpacing: 1, textTransform: "uppercase", padding: "2px 8px 8px" }}>Categorías</div>
+              {allCatNames.map((c) => {
+                const active = cat === c;
+                return (
+                  <button
+                    key={c}
+                    onClick={() => setCat(c)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", padding: "9px 10px", borderRadius: 14, marginBottom: 4,
+                      border: "none", cursor: "pointer", fontFamily: "inherit", background: active ? UI.greenTint : "transparent", color: active ? UI.greenDark : UI.text,
+                    }}
+                  >
+                    <span style={{ width: 34, height: 34, borderRadius: 11, background: active ? "#fff" : UI.soft, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, flexShrink: 0, boxShadow: active ? "0 2px 8px rgba(18,161,0,0.2)" : "none" }}>
+                      {catIconOf(c)}
+                    </span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: "block", fontSize: 13, fontWeight: active ? 800 : 600, lineHeight: 1.2 }}>{c}</span>
+                      <span style={{ display: "block", fontSize: 11, color: UI.muted, marginTop: 1 }}>{catCount(c)} producto{catCount(c) !== 1 ? "s" : ""}</span>
+                    </span>
+                    {cartByCat[c] > 0 && (
+                      <span style={{ background: UI.green, color: "#fff", borderRadius: 999, minWidth: 20, height: 20, padding: "0 6px", fontSize: 11, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center" }}>{cartByCat[c]}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div ref={prodRef} style={{ flex: 1, padding: narrow ? 14 : 20, overflow: "auto", minWidth: 0 }}>
             <div style={{ position: "relative", marginBottom: 14, maxWidth: narrow ? "none" : 320 }}>
               <Search size={15} style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", color: UI.muted }} />
               <input
@@ -2929,7 +2971,7 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
             {search && listForCat.length === 0 && (
               <p style={{ fontSize: 13, color: UI.muted }}>Sin resultados para "{search}".</p>
             )}
-            <div style={{ display: "grid", gridTemplateColumns: narrow ? "repeat(2, minmax(0, 1fr))" : "repeat(auto-fill, minmax(170px, 1fr))", gap: 12, paddingBottom: narrow ? 70 : 0 }}>
+            <div style={{ display: "grid", gridTemplateColumns: narrow ? "repeat(2, minmax(0, 1fr))" : "repeat(auto-fill, minmax(148px, 1fr))", gap: 12, paddingBottom: narrow ? 70 : 0 }}>
               {listForCat.map((m) => {
                 const inCart = cartQtyFor(m.id);
                 return (
@@ -2967,7 +3009,7 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
           </div>
 
           {!narrow && (
-            <div style={{ width: 340, flexShrink: 0, borderLeft: `1px solid ${UI.line}`, background: "#fff", display: "flex", flexDirection: "column", minHeight: 0 }}>
+            <div style={{ width: 320, flexShrink: 0, borderLeft: `1px solid ${UI.line}`, background: "#fff", display: "flex", flexDirection: "column", minHeight: 0 }}>
               {cartPanel}
             </div>
           )}
