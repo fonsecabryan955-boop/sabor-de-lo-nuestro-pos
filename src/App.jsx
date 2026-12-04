@@ -792,11 +792,19 @@ export default function App() {
       }));
     }
   }
-  function closeTicket(kind, id, method, discount, tip, itemMenuIds, bank, fiadoPersonName) {
+  function closeTicket(kind, id, method, discount, tip, itemMenuIds, bank, fiadoPersonName, cashGivenAmt) {
     const disc = discount && discount.value > 0 ? discount : null;
     const tipAmount = Number(tip) || 0;
     const bankInfo = (method === "Tarjeta" || method === "Transferencia") && bank ? bank : null;
     const fiadoInfo = method === "Fiado" ? { fiadoPerson: (fiadoPersonName || "").trim(), fiadoPaid: false } : {};
+    // Con cuánto pagó el cliente y el vuelto (solo efectivo)
+    function cashInfoFor(total) {
+      const given = Number(cashGivenAmt) || 0;
+      if (method !== "Efectivo" || given <= 0) return {};
+      const change = given - (total + tipAmount);
+      if (change < 0) return {};
+      return { cashGiven: given, change };
+    }
     function computeTotal(items) {
       const sub = orderTotal(items);
       if (!disc) return { subtotal: sub, discountAmount: 0, total: sub };
@@ -811,7 +819,7 @@ export default function App() {
       const remainingItems = splitting ? t.items.filter((it) => !itemMenuIds.includes(it.menuId)) : [];
       if (!chargedItems.length) return;
       const { subtotal, discountAmount, total } = computeTotal(chargedItems);
-      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "mesa", ref: `Mesa ${t.id}${splitting ? " (parte)" : ""}`, items: chargedItems, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, time: new Date().toISOString() };
+      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "mesa", ref: `Mesa ${t.id}${splitting ? " (parte)" : ""}`, items: chargedItems, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total), time: new Date().toISOString() };
       const invResult = deductInventoryForSale(chargedItems);
       const next = {
         ...state,
@@ -827,7 +835,7 @@ export default function App() {
       const d = deliveries.find((d) => d.id === id);
       if (!d.items.length) return;
       const { subtotal, discountAmount, total } = computeTotal(d.items);
-      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "delivery", ref: d.customer, phone: d.phone, items: d.items, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, time: new Date().toISOString() };
+      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "delivery", ref: d.customer, phone: d.phone, items: d.items, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total), time: new Date().toISOString() };
       const invResult = deductInventoryForSale(d.items);
       const next = {
         ...state,
@@ -1337,6 +1345,7 @@ export default function App() {
           onQty={(menuId, d) => changeQty("table", activeTable, menuId, d)}
           onNote={(menuId, note) => setNote("table", activeTable, menuId, note)}
           onSend={() => sendToKitchen("table", activeTable)}
+          onPrint={() => printOrderReceipt("table", `Mesa ${activeTable}`, tables.find((t) => t.id === activeTable).items)}
           onCancelOrder={() => { cancelOrder("table", activeTable); setActiveTable(null); }}
           onClose={() => setActiveTable(null)}
         />
@@ -1354,6 +1363,7 @@ export default function App() {
           onQty={(menuId, d) => changeQty("delivery", activeDelivery, menuId, d)}
           onNote={(menuId, note) => setNote("delivery", activeDelivery, menuId, note)}
           onSend={() => sendToKitchen("delivery", activeDelivery)}
+          onPrint={() => { const d = deliveries.find((x) => x.id === activeDelivery); printOrderReceipt("delivery", d.customer, d.items, d.phone); }}
           onCancelOrder={() => { cancelOrder("delivery", activeDelivery); setActiveDelivery(null); }}
           onClose={() => setActiveDelivery(null)}
         />
@@ -2773,7 +2783,7 @@ function WingOptionsModal({ item, onConfirm, onClose }) {
   );
 }
 
-function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCats, onAdd, onQty, onNote, onSend, onCancelOrder, onClose }) {
+function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCats, onAdd, onQty, onNote, onSend, onPrint, onCancelOrder, onClose }) {
   const activeItems = menuItems.filter((m) => m.active !== false);
   const catsWithItems = menuCats.filter((c) => activeItems.some((m) => m.cat === c.name));
   const allCatNames = promotions && promotions.length > 0 ? [...catsWithItems.map((c) => c.name), "Promociones"] : catsWithItems.map((c) => c.name);
@@ -2828,6 +2838,21 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
     </button>
   );
 
+  const printBtn = (
+    <button
+      onClick={onPrint}
+      disabled={!items.length}
+      title="Imprimir recibo (no cierra ni cobra la orden)"
+      style={{
+        width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "11px 0", borderRadius: 14, marginBottom: 8,
+        border: `1.5px solid ${items.length ? UI.green : UI.line}`, background: "#fff", color: items.length ? UI.greenDark : UI.muted,
+        cursor: items.length ? "pointer" : "not-allowed", fontWeight: 800, fontSize: 13.5, fontFamily: "inherit",
+      }}
+    >
+      <Printer size={15} /> Imprimir recibo
+    </button>
+  );
+
   const cartPanel = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <div style={{ padding: "16px 18px 12px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -2871,6 +2896,7 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
           <span style={{ fontSize: 12, fontWeight: 700, color: UI.muted, textTransform: "uppercase", letterSpacing: 0.8 }}>Total</span>
           <span style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.5 }}>{money(total)}</span>
         </div>
+        {printBtn}
         {sendBtn}
       </div>
     </div>
@@ -2902,6 +2928,15 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
             <h3 style={{ margin: 0, fontWeight: 800, fontSize: narrow ? 20 : 24, letterSpacing: -0.5, lineHeight: 1.1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</h3>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+            {items.length > 0 && (
+              <button
+                onClick={onPrint}
+                title="Imprimir recibo (no cierra ni cobra la orden)"
+                style={{ background: UI.greenTint, border: "none", borderRadius: 999, color: UI.greenDark, cursor: "pointer", padding: narrow ? "9px 11px" : "9px 15px", fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", gap: 6, fontFamily: "inherit" }}
+              >
+                <Printer size={13} /> {!narrow && "Imprimir recibo"}
+              </button>
+            )}
             {items.length > 0 && (
               <button
                 onClick={confirmCancel}
@@ -3883,7 +3918,17 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                   <span style={{ width: 34, height: 34, borderRadius: 10, background: `${typeAccent}22`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>{typeIcon}</span>
                   <span style={{ color: CREAM, fontWeight: 700, fontSize: 15.5, fontFamily: "'Fraunces', serif" }}>{o.label}</span>
                 </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <span style={{ color: GOLD, fontSize: 11, fontWeight: 700, letterSpacing: 0.5, background: "rgba(18,161,0,0.10)", padding: "4px 11px", borderRadius: 20 }}>{o.items.reduce((s, it) => s + it.qty, 0)} ítems</span>
+                <button
+                  onClick={() => printOrderReceipt(o.kind, o.label, o.items, o.phone)}
+                  title="Imprimir recibo (no cobra ni cierra la cuenta)"
+                  className="caja-chip"
+                  style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, background: "rgba(18,161,0,0.10)", border: `1px solid ${GOLD}`, color: GOLD, borderRadius: 20, padding: "5px 12px", cursor: "pointer", fontWeight: 800 }}
+                >
+                  <Printer size={12} /> Imprimir recibo
+                </button>
+                </div>
               </div>
 
               <div style={{ padding: 20 }}>
@@ -4128,7 +4173,7 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                 {isSplitting ? (
                   <button
                     disabled={selectedIds.length === 0 || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
-                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, null, null, selectedIds, bank[key], fiadoPerson[key]); setSplitSelected((s) => ({ ...s, [key]: [] })); setSplitMode((s) => ({ ...s, [key]: false })); }}
+                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, null, null, selectedIds, bank[key], fiadoPerson[key], cashGiven[key]); setSplitSelected((s) => ({ ...s, [key]: [] })); setSplitMode((s) => ({ ...s, [key]: false })); }}
                     className="caja-charge-btn"
                     style={{ width: "100%", padding: 15, border: "none", borderRadius: 14, background: selectedIds.length ? `linear-gradient(135deg, ${BLUE}, #2A5FB0)` : "rgba(18,161,0,0.08)", color: "#fff", fontWeight: 800, cursor: selectedIds.length ? "pointer" : "not-allowed", fontSize: 14.5, letterSpacing: 0.3 }}
                   >
@@ -4137,7 +4182,7 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                 ) : (
                   <button
                     disabled={((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
-                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, getDiscount(key), tipValue[key], undefined, bank[key], fiadoPerson[key]); }}
+                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, getDiscount(key), tipValue[key], undefined, bank[key], fiadoPerson[key], cashGiven[key]); }}
                     className="caja-charge-btn"
                     style={{
                       width: "100%", padding: 15, border: "none", borderRadius: 14, color: "#fff", fontWeight: 800, fontSize: 14.5, letterSpacing: 0.3,
@@ -7550,8 +7595,9 @@ function thermalOpsForSale(sale, cols = THERMAL_COLS) {
   ctr("DE LO NUESTRO", { b: true, s: "2" });
   ctr("MASATEPE - MASAYA - NICARAGUA");
   add(sep);
+  if (sale.preview) ctr("*** PRE-CUENTA ***", { b: true });
   add(thermalAscii(fecha));
-  if (sale.folio) add("Factura No. " + String(sale.folio).padStart(5, "0"), { b: true });
+  if (sale.folio && !sale.preview) add("Factura No. " + String(sale.folio).padStart(5, "0"), { b: true });
   two(sale.ref || "", tipo, { b: true });
   add(sep);
   (sale.items || []).forEach((it) => {
@@ -7566,10 +7612,18 @@ function thermalOpsForSale(sale, cols = THERMAL_COLS) {
   add(dbl);
   two("TOTAL", money(sale.total), { b: true, s: "h" });
   add(dbl);
-  two("Pago", methodLabel(sale));
-  if (sale.tip > 0) two("Propina", money(sale.tip));
+  if (sale.preview) {
+    ctr("NO ES FACTURA - PENDIENTE DE PAGO");
+  } else {
+    two("Pago", methodLabel(sale));
+    if (sale.tip > 0) two("Propina", money(sale.tip));
+    if (sale.cashGiven > 0) {
+      two("Recibido", money(sale.cashGiven), { b: true });
+      two("Vuelto", money(sale.change || 0), { b: true });
+    }
+  }
   add(sep);
-  ctr("GRACIAS POR SU COMPRA", { b: true });
+  ctr(sale.preview ? "GRACIAS POR SU PREFERENCIA" : "GRACIAS POR SU COMPRA", { b: true });
   ctr("VUELVA PRONTO");
   return O;
 }
@@ -7767,6 +7821,19 @@ async function printThermalOps(ops, override, opts = {}) {
 }
 function printHtml58(html) { return printThermalOps(opsFromLines(htmlToThermalLines(html))); }
 function printThermalReceipt(sale) { return printThermalOps(thermalOpsForSale(sale)); }
+// Recibo / pre-cuenta de una orden ABIERTA: solo imprime. No cierra, no cobra, no toca la orden ni las ventas.
+function buildPreviewSale(kind, ref, items, phone) {
+  const list = (items || []).map((it) => ({ ...it }));
+  const total = orderTotal(list);
+  return {
+    id: Date.now(), preview: true, kind: kind === "table" ? "mesa" : kind, ref, phone: phone || "",
+    items: list, subtotal: total, discountAmount: 0, total, tip: 0, time: new Date().toISOString(),
+  };
+}
+function printOrderReceipt(kind, ref, items, phone) {
+  if (!items || !items.length) return;
+  return printThermalReceipt(buildPreviewSale(kind, ref, items, phone));
+}
 
 function PrinterSettingsModal({ onClose }) {
   const initial = getPrinterSettings();
@@ -7848,6 +7915,7 @@ function ReceiptModal({ sale, onClose }) {
     ...(sale.discountAmount > 0 ? [`Subtotal: ${money(sale.subtotal)}`, `Descuento (${sale.discountLabel}): -${money(sale.discountAmount)}`] : []),
     `Total: ${money(sale.total)}`,
     `Pago: ${methodLabel(sale)}`,
+    ...(sale.cashGiven > 0 ? [`Recibido: ${money(sale.cashGiven)}`, `Vuelto: ${money(sale.change || 0)}`] : []),
     "",
     "¡Gracias por su compra!",
   ].join("\n");
@@ -7988,10 +8056,10 @@ function CuentaCard({ o, onCharge }) {
     if (blocked) return;
     playChaChing();
     if (isSplitting) {
-      onCharge(o.kind, o.id, method, null, null, selectedIds, bank, fiadoPerson);
+      onCharge(o.kind, o.id, method, null, null, selectedIds, bank, fiadoPerson, cashGiven);
       setSelectedIds([]); setPanel(null); setCashGiven("");
     } else {
-      onCharge(o.kind, o.id, method, disc, tip, undefined, bank, fiadoPerson);
+      onCharge(o.kind, o.id, method, disc, tip, undefined, bank, fiadoPerson, cashGiven);
     }
   }
 
