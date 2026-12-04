@@ -7640,9 +7640,7 @@ function thermalOpsForSale(sale, cols = THERMAL_COLS) {
   add(dbl);
 
   // Pago
-  if (sale.preview) {
-    ctr("Pendiente de pago", { b: true });
-  } else {
+  if (!sale.preview) {
     two("Forma de pago", methodLabel(sale));
     if (sale.tip > 0) two("Propina", money(sale.tip));
     if (sale.cashGiven > 0) {
