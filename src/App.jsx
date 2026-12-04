@@ -7467,14 +7467,176 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
 const statCard = { background: "#fff", border: "1px solid #E5D9C3", borderRadius: 10, padding: 14 };
 const statLabel = { fontSize: 12, color: "#8a7a63", marginBottom: 4 };
 const statValue = { fontSize: 22, fontWeight: 800 };
-// ===== Recibos térmicos de 58 mm (impresora USB) =====
-// Blanco y negro puro, sin emojis ni fuentes externas, ancho útil de 48 mm (papel de 58 mm).
-function thermEsc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// ===== Recibos para impresora térmica de 58 mm =====
+// El driver "Generic / Text Only" ignora el diseño (columnas, tamaños, colores) y pega los pedazos de texto.
+// Por eso cada recibo se arma como TEXTO PLANO: una línea = una cadena ya alineada con espacios, 32 columnas.
+const THERMAL_COLS = 32;
+
+// Solo caracteres que cualquier térmica imprime bien (sin tildes, ñ, ¡, emojis, etc.)
+function thermalAscii(s) {
+  return String(s == null ? "" : s)
+    .replace(/[\u00A0\u202F\u2009]/g, " ")
+    .replace(/N°|Nº/g, "No.")
+    .replace(/[¡¿]/g, "")
+    .replace(/[·•]/g, "-")
+    .replace(/[–—]/g, "-")
+    .replace(/[‘’´`]/g, "'")
+    .replace(/[“”]/g, '"')
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\x20-\x7E]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+function wrapText(text, cols) {
+  const lines = [];
+  let cur = "";
+  String(text).split(" ").forEach((word) => {
+    let w = word;
+    while (w.length > cols) {
+      if (cur) { lines.push(cur); cur = ""; }
+      lines.push(w.slice(0, cols));
+      w = w.slice(cols);
+    }
+    if (!w) return;
+    if (!cur) cur = w;
+    else if ((cur + " " + w).length <= cols) cur += " " + w;
+    else { lines.push(cur); cur = w; }
+  });
+  if (cur) lines.push(cur);
+  return lines;
+}
+// "izquierda ........ derecha" en una línea (o en dos si no cabe)
+function twoCols(left, right, cols) {
+  const l = String(left), r = String(right);
+  if (!l) return [" ".repeat(Math.max(0, cols - r.length)) + r];
+  if (l.length + r.length + 1 <= cols) return [l + " ".repeat(cols - l.length - r.length) + r];
+  const ls = wrapText(l, cols);
+  const last = ls[ls.length - 1];
+  if (last.length + r.length + 1 <= cols) ls[ls.length - 1] = last + " ".repeat(cols - last.length - r.length) + r;
+  else ls.push(" ".repeat(Math.max(0, cols - r.length)) + r);
+  return ls;
+}
+function centerLine(t, cols) {
+  return " ".repeat(Math.max(0, Math.floor((cols - t.length) / 2))) + t;
 }
 
-// Imprime un documento HTML completo en un iframe oculto (sin ventana emergente que el navegador bloquee).
-function printDocInIframe(fullHtml) {
+// Recibo de venta
+function thermalLinesForSale(sale, cols = THERMAL_COLS) {
+  const L = [];
+  const sep = "-".repeat(cols);
+  const dbl = "=".repeat(cols);
+  const ctr = (t) => wrapText(thermalAscii(t), cols).forEach((x) => L.push(centerLine(x, cols)));
+  const two = (a, b) => twoCols(thermalAscii(a), thermalAscii(b), cols).forEach((x) => L.push(x));
+  const d = new Date(sale.time);
+  const fecha = `${d.toLocaleDateString("es-NI")} ${d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`;
+  const tipo = sale.kind === "delivery" ? "DELIVERY" : sale.kind === "encargo" ? "ENCARGO" : "MESA";
+  ctr("EL SABOR DE LO NUESTRO");
+  ctr("MASATEPE - MASAYA - NICARAGUA");
+  L.push(sep);
+  L.push(thermalAscii(fecha));
+  if (sale.folio) L.push("Factura No. " + String(sale.folio).padStart(5, "0"));
+  two(sale.ref || "", tipo);
+  L.push(sep);
+  (sale.items || []).forEach((it) => {
+    two(`${it.qty}x ${it.name}`, money(it.price * it.qty));
+    if (it.notes) wrapText(thermalAscii("> " + it.notes), cols - 2).forEach((x) => L.push("  " + x));
+  });
+  if (sale.discountAmount > 0) {
+    L.push(sep);
+    two("Subtotal", money(sale.subtotal || sale.total));
+    two("Descuento" + (sale.discountLabel ? " (" + sale.discountLabel + ")" : ""), "-" + money(sale.discountAmount));
+  }
+  L.push(dbl);
+  two("TOTAL", money(sale.total));
+  L.push(dbl);
+  two("Pago", methodLabel(sale));
+  if (sale.tip > 0) two("Propina", money(sale.tip));
+  L.push(sep);
+  ctr("GRACIAS POR SU COMPRA");
+  ctr("VUELVA PRONTO");
+  L.push("", "", "", "", "");
+  return L;
+}
+
+// Convierte los comprobantes HTML (corte, encargos, pago a empleado, reporte del día) a líneas de texto
+function htmlToThermalLines(html, cols = THERMAL_COLS) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const L = [];
+  const sep = "-".repeat(cols);
+  const txt = (n) => thermalAscii(n.textContent);
+  const hasCls = (n, re) => re.test(typeof n.className === "string" ? n.className : "");
+  const centered = (n) => {
+    for (let p = n; p && p.nodeType === 1; p = p.parentElement) {
+      if (/text-align:\s*center/i.test(p.getAttribute("style") || "") || hasCls(p, /\b(header|name|title|big|sub)\b/)) return true;
+    }
+    return false;
+  };
+  const pushText = (n) => {
+    const t = txt(n);
+    if (!t) return;
+    wrapText(t, cols).forEach((x) => L.push(centered(n) ? centerLine(x, cols) : x));
+  };
+  const pushCells = (n) => {
+    const cells = [...n.children].map(txt).filter(Boolean);
+    if (cells.length === 0) return;
+    if (cells.length === 1) return pushText(n.children[0]);
+    const mid = cells.slice(1, -1).join(" ");
+    twoCols([cells[0], mid].filter(Boolean).join(" "), cells[cells.length - 1], cols).forEach((x) => L.push(x));
+  };
+  const BLOCKS = "div,p,table,tr,h1,h2,h3,hr,ul,li";
+  function walk(el) {
+    el.childNodes.forEach((node) => {
+      if (node.nodeType === 3) {
+        const t = thermalAscii(node.textContent);
+        if (t) wrapText(t, cols).forEach((x) => L.push(x));
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const tag = node.tagName;
+      if (["STYLE", "SCRIPT", "HEAD", "TITLE", "BR"].includes(tag)) return;
+      if (tag === "HR" || hasCls(node, /\bsep\b/)) { L.push(sep); return; }
+      if (tag === "TR") { pushCells(node); return; }
+      if (hasCls(node, /\b(row|totals)\b/) && !node.querySelector(BLOCKS)) { pushCells(node); return; }
+      if (hasCls(node, /\bsection-title\b/)) { const t = txt(node).toUpperCase(); if (t) { L.push(""); wrapText(t, cols).forEach((x) => L.push(x)); L.push(sep); } return; }
+      if (hasCls(node, /\bsign\b/)) {
+        [...node.children].forEach((c) => { L.push("", "", "_".repeat(cols)); wrapText(txt(c), cols).forEach((x) => L.push(centerLine(x, cols))); });
+        return;
+      }
+      if (hasCls(node, /\blogo\b/)) return;
+      if (/border-top/i.test(node.getAttribute("style") || "")) L.push(sep);
+      if (tag === "H1" || hasCls(node, /\b(name|title|big)\b/)) {
+        if (hasCls(node, /\b(title|big)\b/)) L.push(sep);
+        pushText(node);
+        if (hasCls(node, /\b(title|big)\b/)) L.push(sep);
+        return;
+      }
+      if (node.querySelector(BLOCKS)) walk(node);
+      else pushText(node);
+    });
+  }
+  walk(doc.body);
+  // quitar líneas vacías repetidas al inicio/final y dobles
+  const out = [];
+  L.forEach((x) => {
+    if (x === "" && (out.length === 0 || out[out.length - 1] === "")) return;
+    if (x === sep && out[out.length - 1] === sep) return;
+    out.push(x);
+  });
+  out.push("", "", "", "", "");
+  return out;
+}
+
+// Imprime las líneas en un iframe oculto: cada línea es un bloque de texto con espacios conservados.
+function printThermalLines(lines) {
+  if (typeof window !== "undefined" && window.__thermalCapture) { window.__thermalCapture(lines); return; }
+  const body = lines.map((l) => `<div class="l">${thermEsc(l) || " "}</div>`).join("");
+  const fullHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Recibo</title>
+    <style>
+      @page { size: 58mm auto; margin: 0; }
+      html, body { margin: 0; padding: 0; background: #fff; }
+      body { padding: 2mm 1mm 12mm; width: 56mm; box-sizing: border-box; font-family: "Courier New", Courier, monospace; font-size: 9.4px; line-height: 1.25; font-weight: 700; color: #000; }
+      .l { white-space: pre; min-height: 1.25em; }
+    </style></head><body>${body}</body></html>`;
   const iframe = document.createElement("iframe");
   iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
   document.body.appendChild(iframe);
@@ -7487,99 +7649,12 @@ function printDocInIframe(fullHtml) {
     setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 60000);
   }, 300);
 }
+function thermEsc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+function printHtml58(html) { printThermalLines(htmlToThermalLines(html)); }
+function printThermalReceipt(sale) { printThermalLines(thermalLinesForSale(sale)); }
 
-// Estilo común 58 mm para los comprobantes (corte, encargos, pago a empleado, reporte del día).
-// Fuerza blanco y negro: las impresoras térmicas no imprimen colores.
-const RECEIPT58_CSS = `
-html,body{margin:0;padding:0;background:#fff}
-body{width:48mm;margin:0 auto;padding:2mm 0 14mm;font-family:"Courier New",Courier,monospace;font-size:11px;line-height:1.3;color:#000}
-*{box-sizing:border-box;color:#000 !important;background:transparent !important;border-radius:0 !important}
-h1{font-size:14px;font-weight:900;text-align:center;margin:0 0 2px;line-height:1.15}
-.header{text-align:center}
-.logo{display:none}
-.name{font-size:14px;font-weight:900;text-align:center;line-height:1.15;margin:0}
-.sub{text-align:center;font-size:9px;letter-spacing:.3px;margin:2px 0 6px}
-.title{text-align:center;font-weight:900;font-size:12px;border-top:2px solid #000;border-bottom:2px solid #000;padding:3px 0;margin:6px 0}
-.row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px;padding:3px 0;border-bottom:1px dashed #000;font-size:11px}
-.row span:last-child,.row strong:last-child{margin-left:auto;text-align:right}
-.row strong{font-weight:900}
-.section-title{font-weight:900;font-size:10px;text-transform:uppercase;margin:8px 0 2px;letter-spacing:.3px;border-bottom:1px solid #000}
-.pos,.neg{font-weight:900}
-.big{font-size:14px;font-weight:900;text-align:center;margin:8px 0;padding:5px 0;border-top:2px solid #000;border-bottom:2px solid #000}
-.note{margin:6px 0;font-size:10px;border:1px dashed #000;padding:3px 4px}
-.sign{margin-top:12mm;display:block}
-.sign div{border-top:1px solid #000;padding-top:3px;margin-bottom:9mm;text-align:center;font-size:10px}
-table{width:100%;border-collapse:collapse;margin-top:4px}
-td,th{padding:2px 0;border-bottom:1px dashed #000;text-align:left;vertical-align:top;font-size:10.5px}
-td:last-child,th:last-child{text-align:right}
-.totals td{border:none;font-weight:bold}
-.mut{font-size:9.5px}
-hr{border:none;border-top:1px dashed #000;margin:6px 0}
-`;
-function printHtml58(html) {
-  const cleaned = html
-    .replace(/<style>[\s\S]*?<\/style>/, `<style>@page{size:58mm auto;margin:0}${RECEIPT58_CSS}</style>`)
-    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\uFE0F\u200D]/gu, "")
-    .replace(/<td colspan="2"><\/td>/g, "")
-    .replace(/colspan="[34]"/g, 'colspan="2"');
-  printDocInIframe(cleaned);
-}
-
-// Recibo de venta (vista previa = lo que se imprime)
-const THERMAL_CSS = `
-.tr{width:48mm;margin:0 auto;padding:2mm 0 0;box-sizing:border-box;font-family:"Courier New",Courier,monospace;font-size:11px;line-height:1.3;color:#000;background:#fff}
-.tr *{box-sizing:border-box}
-.tr .c{text-align:center}
-.tr .big{font-size:15px;font-weight:900;letter-spacing:.3px;line-height:1.15}
-.tr .sm{font-size:9px;letter-spacing:.3px}
-.tr .sep{border-top:1px dashed #000;margin:5px 0}
-.tr .row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px}
-.tr .row span:last-child{margin-left:auto;text-align:right}
-.tr .b{font-weight:700}
-.tr .it{margin-bottom:3px;font-weight:700}
-.tr .it .n{word-break:break-word}
-.tr .it .p{text-align:right}
-.tr .note{font-size:10px;padding-left:12px;margin:-1px 0 3px;font-weight:400}
-.tr .total{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid #000;border-bottom:2px solid #000;padding:3px 0;margin:5px 0;font-size:15px;font-weight:900}
-.tr .feed{height:14mm}
-`;
-function thermalReceiptHtml(sale) {
-  const d = new Date(sale.time);
-  const fecha = d.toLocaleString("es-NI", { dateStyle: "short", timeStyle: "short" });
-  const tipo = sale.kind === "delivery" ? "DELIVERY" : sale.kind === "encargo" ? "ENCARGO" : "MESA";
-  const items = (sale.items || []).map((it) => `
-    <div class="it"><div class="n">${thermEsc(it.qty)}x ${thermEsc(it.name)}</div><div class="p">${thermEsc(money(it.price * it.qty))}</div></div>
-    ${it.notes ? `<div class="note">&gt; ${thermEsc(it.notes)}</div>` : ""}`).join("");
-  const descuento = sale.discountAmount > 0 ? `
-    <div class="row"><span>Subtotal</span><span>${thermEsc(money(sale.subtotal || sale.total))}</span></div>
-    <div class="row"><span>Descuento${sale.discountLabel ? " (" + thermEsc(sale.discountLabel) + ")" : ""}</span><span>-${thermEsc(money(sale.discountAmount))}</span></div>` : "";
-  const propina = sale.tip > 0 ? `<div class="row"><span>Propina</span><span>${thermEsc(money(sale.tip))}</span></div>` : "";
-  return `<style>${THERMAL_CSS}</style>
-  <div class="tr">
-    <div class="c big">EL SABOR<br/>DE LO NUESTRO</div>
-    <div class="c sm">MASATEPE · MASAYA · NICARAGUA</div>
-    <div class="sep"></div>
-    <div>${thermEsc(fecha)}</div>
-    ${sale.folio ? `<div class="b">Factura N° ${String(sale.folio).padStart(5, "0")}</div>` : ""}
-    <div class="row b"><span>${thermEsc(sale.ref)}</span><span>${tipo}</span></div>
-    <div class="sep"></div>
-    ${items}
-    <div class="sep"></div>
-    ${descuento}
-    <div class="total"><span>TOTAL</span><span>${thermEsc(money(sale.total))}</span></div>
-    <div class="row"><span>Pago</span><span class="b">${thermEsc(methodLabel(sale))}</span></div>
-    ${propina}
-    <div class="sep"></div>
-    <div class="c b">¡Gracias por su compra!</div>
-    <div class="c sm">Vuelva pronto</div>
-    <div class="feed"></div>
-  </div>`;
-}
-function printThermalReceipt(sale) {
-  printDocInIframe(`<!doctype html><html><head><meta charset="utf-8"><title>Recibo</title>
-    <style>@page{size:58mm auto;margin:0}html,body{margin:0;padding:0;background:#fff}</style></head>
-    <body>${thermalReceiptHtml(sale)}</body></html>`);
-}
 function ReceiptModal({ sale, onClose }) {
   const date = new Date(sale.time);
   const [contact, setContact] = useState(sale.phone || "");
@@ -7623,7 +7698,7 @@ function ReceiptModal({ sale, onClose }) {
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&display=swap');`}</style>
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ background: "#FBF7EA", borderRadius: 16, width: "100%", maxWidth: 280, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)", border: `1px solid ${LINE}` }}
+        style={{ background: "#FBF7EA", borderRadius: 16, width: "100%", maxWidth: 300, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)", border: `1px solid ${LINE}` }}
       >
         <div style={{ display: "flex", justifyContent: "flex-end", padding: "6px 8px 0", flexShrink: 0 }}>
           <button
@@ -7636,8 +7711,10 @@ function ReceiptModal({ sale, onClose }) {
         </div>
 
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
-          <div style={{ background: "#fff", margin: "2px 10px 10px", borderRadius: 6, boxShadow: "0 1px 6px rgba(0,0,0,0.2)", overflowX: "auto" }}>
-            <div id="printable-receipt" dangerouslySetInnerHTML={{ __html: thermalReceiptHtml(sale) }} />
+          <div style={{ background: "#fff", margin: "2px 10px 10px", borderRadius: 6, boxShadow: "0 1px 6px rgba(0,0,0,0.2)", padding: "12px 10px", overflowX: "auto" }}>
+            <pre id="printable-receipt" style={{ margin: 0, fontFamily: '"Courier New", Courier, monospace', fontSize: 12, lineHeight: 1.35, color: "#000", fontWeight: 700, whiteSpace: "pre" }}>
+              {thermalLinesForSale(sale).join("\n")}
+            </pre>
           </div>
 
           <div style={{ padding: "4px 12px 10px" }}>
