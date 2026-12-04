@@ -7583,48 +7583,80 @@ function centerLine(t, cols) {
 // Cada línea del recibo = { t: texto, a: "l"|"c" (alineación), b: negrita, s: 0 | "h" (alto doble) | "2" (doble ancho y alto) }
 function thermalOpsForSale(sale, cols = THERMAL_COLS) {
   const O = [];
-  const sep = "-".repeat(cols);
-  const dbl = "=".repeat(cols);
+  const fill = (pat) => pat.repeat(Math.ceil(cols / pat.length)).slice(0, cols);
+  const orn = fill("*=");     // cenefa decorativa
+  const thin = fill("-");
+  const dots = fill(". ");
+  const dbl = fill("=");
   const add = (t, o = {}) => O.push({ t, a: "l", b: false, s: 0, ...o });
   const ctr = (t, o = {}) => wrapText(thermalAscii(t), o.s === "2" ? Math.floor(cols / 2) : cols).forEach((x) => add(x, { a: "c", ...o }));
   const two = (a2, b2, o = {}) => twoCols(thermalAscii(a2), thermalAscii(b2), cols).forEach((x) => add(x, o));
   const d = new Date(sale.time);
-  const fecha = `${d.toLocaleDateString("es-NI")} ${d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`;
+  const fecha = d.toLocaleDateString("es-NI");
+  const hora = d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" });
   const tipo = sale.kind === "delivery" ? "DELIVERY" : sale.kind === "encargo" ? "ENCARGO" : "MESA";
+  const units = (sale.items || []).reduce((n, it) => n + (Number(it.qty) || 0), 0);
+
+  // Encabezado de marca
+  add(orn);
+  add("");
   ctr("EL SABOR", { b: true, s: "2" });
   ctr("DE LO NUESTRO", { b: true, s: "2" });
-  ctr("MASATEPE - MASAYA - NICARAGUA");
-  add(sep);
-  if (sale.preview) ctr("*** PRE-CUENTA ***", { b: true });
-  add(thermalAscii(fecha));
-  if (sale.folio && !sale.preview) add("Factura No. " + String(sale.folio).padStart(5, "0"), { b: true });
+  add("");
+  ctr("~ MASATEPE - NICARAGUA ~", { b: true });
+  ctr("Sabor casero de verdad");
+  add(orn);
+
+  // Datos del documento
+  if (sale.preview) {
+    add("");
+    ctr("PRE-CUENTA", { b: true, s: "h" });
+    ctr("(no es factura)");
+    add("");
+  }
+  two(fecha, hora);
+  if (sale.folio && !sale.preview) two("Factura No.", String(sale.folio).padStart(5, "0"), { b: true });
   two(sale.ref || "", tipo, { b: true });
-  add(sep);
+  if (sale.phone) two("Tel.", sale.phone);
+
+  // Detalle
+  add(thin);
+  two("DESCRIPCION", "IMPORTE", { b: true });
+  add(thin);
   (sale.items || []).forEach((it) => {
     two(`${it.qty}x ${it.name}`, money(it.price * it.qty));
-    if (it.notes) wrapText(thermalAscii("> " + it.notes), cols - 2).forEach((x) => add("  " + x));
+    if (it.notes) wrapText(thermalAscii("> " + it.notes), cols - 3).forEach((x) => add("   " + x));
   });
+  add(dots);
+  two("Articulos", String(units));
   if (sale.discountAmount > 0) {
-    add(sep);
     two("Subtotal", money(sale.subtotal || sale.total));
     two("Descuento" + (sale.discountLabel ? " (" + sale.discountLabel + ")" : ""), "-" + money(sale.discountAmount));
   }
+
+  // Total destacado
   add(dbl);
   two("TOTAL", money(sale.total), { b: true, s: "h" });
   add(dbl);
+
+  // Pago
   if (sale.preview) {
-    ctr("NO ES FACTURA - PENDIENTE DE PAGO");
+    ctr("Pendiente de pago", { b: true });
   } else {
-    two("Pago", methodLabel(sale));
+    two("Forma de pago", methodLabel(sale));
     if (sale.tip > 0) two("Propina", money(sale.tip));
     if (sale.cashGiven > 0) {
       two("Recibido", money(sale.cashGiven), { b: true });
       two("Vuelto", money(sale.change || 0), { b: true });
     }
   }
-  add(sep);
+
+  // Despedida
+  add("");
+  add(orn);
   ctr(sale.preview ? "GRACIAS POR SU PREFERENCIA" : "GRACIAS POR SU COMPRA", { b: true });
-  ctr("VUELVA PRONTO");
+  ctr("Vuelva pronto");
+  add(orn);
   return O;
 }
 // Texto plano a partir de las ops (vista previa e impresión por navegador)
@@ -7641,7 +7673,7 @@ function opsFromLines(lines) {
   const trimmedEnd = [...lines];
   while (trimmedEnd.length && trimmedEnd[trimmedEnd.length - 1].trim() === "") trimmedEnd.pop();
   let firstDone = false;
-  return trimmedEnd.map((l) => {
+  const mapped = trimmedEnd.map((l) => {
     const t = l.trim();
     if (!t) return { t: "", a: "l", b: false, s: 0 };
     const centered = /^\s+\S/.test(l) && !/\S\s{2,}\S/.test(l);
@@ -7651,6 +7683,8 @@ function opsFromLines(lines) {
     if (!firstDone) { firstDone = true; o = { t, a: "c", b: true, s: "h" }; }
     return o;
   });
+  const orn = "*=".repeat(THERMAL_COLS / 2);
+  return [{ t: orn, a: "l", b: false, s: 0 }, ...mapped, { t: "", a: "l", b: false, s: 0 }, { t: orn, a: "l", b: false, s: 0 }];
 }
 
 // Convierte los comprobantes HTML (corte, encargos, pago a empleado, reporte del día) a líneas de texto
