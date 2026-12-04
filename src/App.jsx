@@ -296,6 +296,7 @@ export default function App() {
     };
   }, [adminUnlocked]);
   const [receiptFor, setReceiptFor] = useState(null);
+  const [printerModalOpen, setPrinterModalOpen] = useState(false);
   const [connStatus, setConnStatus] = useState("Conectando…");
   const [connError, setConnError] = useState(null);
   const [lastSync, setLastSync] = useState(null);
@@ -1169,6 +1170,19 @@ export default function App() {
                     💾 Respaldo
                   </button>
                 )}
+                {adminUnlocked && (
+                  <button
+                    onClick={() => setPrinterModalOpen(true)}
+                    title="Configurar la impresora de recibos"
+                    className="shell-nav-btn"
+                    style={{
+                      display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`,
+                      cursor: "pointer", fontWeight: 700, fontSize: 12, background: "transparent", color: SHELL_MUTED,
+                    }}
+                  >
+                    🖨️ Impresora
+                  </button>
+                )}
                 <button
                   onClick={() => { playReadyBeep(); }}
                   title="Probar sonido"
@@ -1359,6 +1373,7 @@ export default function App() {
       )}
 
       {receiptFor && <ReceiptModal sale={receiptFor} onClose={() => setReceiptFor(null)} />}
+      {printerModalOpen && <PrinterSettingsModal onClose={() => setPrinterModalOpen(false)} />}
 
       {menuManagerOpen && (
         <MenuManagerModal
@@ -7520,42 +7535,68 @@ function centerLine(t, cols) {
   return " ".repeat(Math.max(0, Math.floor((cols - t.length) / 2))) + t;
 }
 
-// Recibo de venta
-function thermalLinesForSale(sale, cols = THERMAL_COLS) {
-  const L = [];
+// Cada línea del recibo = { t: texto, a: "l"|"c" (alineación), b: negrita, s: 0 | "h" (alto doble) | "2" (doble ancho y alto) }
+function thermalOpsForSale(sale, cols = THERMAL_COLS) {
+  const O = [];
   const sep = "-".repeat(cols);
   const dbl = "=".repeat(cols);
-  const ctr = (t) => wrapText(thermalAscii(t), cols).forEach((x) => L.push(centerLine(x, cols)));
-  const two = (a, b) => twoCols(thermalAscii(a), thermalAscii(b), cols).forEach((x) => L.push(x));
+  const add = (t, o = {}) => O.push({ t, a: "l", b: false, s: 0, ...o });
+  const ctr = (t, o = {}) => wrapText(thermalAscii(t), o.s === "2" ? Math.floor(cols / 2) : cols).forEach((x) => add(x, { a: "c", ...o }));
+  const two = (a2, b2, o = {}) => twoCols(thermalAscii(a2), thermalAscii(b2), cols).forEach((x) => add(x, o));
   const d = new Date(sale.time);
   const fecha = `${d.toLocaleDateString("es-NI")} ${d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`;
   const tipo = sale.kind === "delivery" ? "DELIVERY" : sale.kind === "encargo" ? "ENCARGO" : "MESA";
-  ctr("EL SABOR DE LO NUESTRO");
+  ctr("EL SABOR", { b: true, s: "2" });
+  ctr("DE LO NUESTRO", { b: true, s: "2" });
   ctr("MASATEPE - MASAYA - NICARAGUA");
-  L.push(sep);
-  L.push(thermalAscii(fecha));
-  if (sale.folio) L.push("Factura No. " + String(sale.folio).padStart(5, "0"));
-  two(sale.ref || "", tipo);
-  L.push(sep);
+  add(sep);
+  add(thermalAscii(fecha));
+  if (sale.folio) add("Factura No. " + String(sale.folio).padStart(5, "0"), { b: true });
+  two(sale.ref || "", tipo, { b: true });
+  add(sep);
   (sale.items || []).forEach((it) => {
     two(`${it.qty}x ${it.name}`, money(it.price * it.qty));
-    if (it.notes) wrapText(thermalAscii("> " + it.notes), cols - 2).forEach((x) => L.push("  " + x));
+    if (it.notes) wrapText(thermalAscii("> " + it.notes), cols - 2).forEach((x) => add("  " + x));
   });
   if (sale.discountAmount > 0) {
-    L.push(sep);
+    add(sep);
     two("Subtotal", money(sale.subtotal || sale.total));
     two("Descuento" + (sale.discountLabel ? " (" + sale.discountLabel + ")" : ""), "-" + money(sale.discountAmount));
   }
-  L.push(dbl);
-  two("TOTAL", money(sale.total));
-  L.push(dbl);
+  add(dbl);
+  two("TOTAL", money(sale.total), { b: true, s: "h" });
+  add(dbl);
   two("Pago", methodLabel(sale));
   if (sale.tip > 0) two("Propina", money(sale.tip));
-  L.push(sep);
-  ctr("GRACIAS POR SU COMPRA");
+  add(sep);
+  ctr("GRACIAS POR SU COMPRA", { b: true });
   ctr("VUELVA PRONTO");
+  return O;
+}
+// Texto plano a partir de las ops (vista previa e impresión por navegador)
+function linesFromOps(ops, cols = THERMAL_COLS) {
+  const L = ops.map((o) => (o.a === "c" ? centerLine(o.t, cols) : o.t));
   L.push("", "", "", "", "");
   return L;
+}
+function thermalLinesForSale(sale, cols = THERMAL_COLS) {
+  return linesFromOps(thermalOpsForSale(sale, cols), cols);
+}
+// Líneas de los comprobantes HTML -> ops (títulos y totales en negrita)
+function opsFromLines(lines) {
+  const trimmedEnd = [...lines];
+  while (trimmedEnd.length && trimmedEnd[trimmedEnd.length - 1].trim() === "") trimmedEnd.pop();
+  let firstDone = false;
+  return trimmedEnd.map((l) => {
+    const t = l.trim();
+    if (!t) return { t: "", a: "l", b: false, s: 0 };
+    const centered = /^\s+\S/.test(l) && !/\S\s{2,}\S/.test(l);
+    const key = /^(TOTAL|EFECTIVO ESPERADO|NETO A PAGAR|SALDO A COBRAR|GANANCIA NETA REAL|ANTICIPO)/i.test(t);
+    const heading = !/^[-=_]+$/.test(t) && t === t.toUpperCase() && /[A-Z]{3}/.test(t) && !/C\$/.test(t);
+    let o = { t: centered ? t : l, a: centered ? "c" : "l", b: key || heading, s: key && centered ? "h" : 0 };
+    if (!firstDone) { firstDone = true; o = { t, a: "c", b: true, s: "h" }; }
+    return o;
+  });
 }
 
 // Convierte los comprobantes HTML (corte, encargos, pago a empleado, reporte del día) a líneas de texto
@@ -7626,9 +7667,12 @@ function htmlToThermalLines(html, cols = THERMAL_COLS) {
   return out;
 }
 
-// Imprime las líneas en un iframe oculto: cada línea es un bloque de texto con espacios conservados.
-function printThermalLines(lines) {
-  if (typeof window !== "undefined" && window.__thermalCapture) { window.__thermalCapture(lines); return; }
+function thermEsc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+
+// --- Respaldo: imprimir con el navegador (solo texto, sin estilos) ---
+function printThermalLinesBrowser(lines) {
   const body = lines.map((l) => `<div class="l">${thermEsc(l) || " "}</div>`).join("");
   const fullHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Recibo</title>
     <style>
@@ -7649,11 +7693,146 @@ function printThermalLines(lines) {
     setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 60000);
   }, 300);
 }
-function thermEsc(s) {
-  return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// --- Impresión directa ESC/POS: letras grandes, negrita, centrado ---
+function escposFromOps(ops, withCutter) {
+  const bytes = [];
+  const push = (...b) => b.forEach((x) => bytes.push(x));
+  push(0x1B, 0x40); // iniciar impresora
+  ops.forEach((o) => {
+    push(0x1B, 0x61, o.a === "c" ? 1 : 0);                                   // alineación
+    push(0x1B, 0x45, o.b ? 1 : 0);                                            // negrita
+    push(0x1D, 0x21, o.s === "2" ? 0x11 : o.s === "h" ? 0x01 : 0x00);        // tamaño
+    for (const ch of String(o.t)) bytes.push(ch.charCodeAt(0) & 0x7F);       // texto ASCII
+    push(0x0A);
+  });
+  push(0x1B, 0x61, 0, 0x1B, 0x45, 0, 0x1D, 0x21, 0);                         // volver a normal
+  push(0x1B, 0x64, withCutter ? 3 : 5);                                       // avanzar papel
+  if (withCutter) push(0x1D, 0x56, 0x42, 0x00);                               // corte parcial
+  return Uint8Array.from(bytes);
 }
-function printHtml58(html) { printThermalLines(htmlToThermalLines(html)); }
-function printThermalReceipt(sale) { printThermalLines(thermalLinesForSale(sale)); }
+function bytesToBase64(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+let qzLoadPromise = null;
+function loadQZ() {
+  if (typeof window !== "undefined" && window.qz) return Promise.resolve(window.qz);
+  if (!qzLoadPromise) {
+    qzLoadPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js";
+      s.onload = () => resolve(window.qz);
+      s.onerror = () => { qzLoadPromise = null; reject(new Error("no se pudo cargar QZ Tray, revisa el internet")); };
+      document.head.appendChild(s);
+    });
+  }
+  return qzLoadPromise;
+}
+async function printViaQZ(bytes, printerName) {
+  const qz = await loadQZ();
+  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 1, delay: 1 });
+  let printer = await qz.printers.find(printerName);
+  if (Array.isArray(printer)) printer = printer[0];
+  const cfg = qz.configs.create(printer);
+  await qz.print(cfg, [{ type: "raw", format: "command", flavor: "base64", data: bytesToBase64(bytes) }]);
+}
+
+function getPrinterSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem("pos_printer_settings") || "{}"); } catch (e) {}
+  return { mode: s.mode === "qz" ? "qz" : "browser", printer: s.printer || "AON 58mm", cut: !!s.cut };
+}
+function savePrinterSettings(s) {
+  try { localStorage.setItem("pos_printer_settings", JSON.stringify(s)); } catch (e) {}
+}
+
+// Punto único de impresión: directo por QZ si está activado; si falla, cae al navegador.
+async function printThermalOps(ops, override, opts = {}) {
+  if (typeof window !== "undefined" && window.__thermalCapture) { window.__thermalCapture(ops); return { ok: true, via: "test" }; }
+  const cfg = override || getPrinterSettings();
+  if (cfg.mode === "qz") {
+    try {
+      await printViaQZ(escposFromOps(ops, cfg.cut), cfg.printer);
+      return { ok: true, via: "qz" };
+    } catch (e) {
+      const reason = (e && (e.message || String(e))) || "error desconocido";
+      if (opts.silent) return { ok: false, via: "qz", error: reason };
+      window.alert("No se pudo imprimir directo (" + reason + "). Se imprime con el navegador.\n\nRevisa que QZ Tray esté abierto (ícono junto al reloj).");
+    }
+  }
+  printThermalLinesBrowser(linesFromOps(ops));
+  return { ok: true, via: "browser" };
+}
+function printHtml58(html) { return printThermalOps(opsFromLines(htmlToThermalLines(html))); }
+function printThermalReceipt(sale) { return printThermalOps(thermalOpsForSale(sale)); }
+
+function PrinterSettingsModal({ onClose }) {
+  const initial = getPrinterSettings();
+  const [mode, setMode] = useState(initial.mode);
+  const [printer, setPrinter] = useState(initial.printer);
+  const [cut, setCut] = useState(initial.cut);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  async function test() {
+    setBusy(true);
+    setMsg(null);
+    const testSale = { time: Date.now(), ref: "PRUEBA", kind: "mesa", method: "Efectivo", total: 150, subtotal: 150, discountAmount: 0, tip: 0, items: [{ qty: 1, name: "Producto de prueba", price: 100, notes: "" }, { qty: 1, name: "Otro producto", price: 50, notes: "sin salsa" }] };
+    const r = await printThermalOps(thermalOpsForSale(testSale), { mode, printer: printer.trim() || "AON 58mm", cut }, { silent: true });
+    setBusy(false);
+    setMsg(r.ok ? { ok: true, text: r.via === "qz" ? "Listo: se mandó a la impresora. Revisa el papel." : "Se mandó por el navegador." } : { ok: false, text: "No funcionó: " + r.error });
+  }
+  function save() {
+    savePrinterSettings({ mode, printer: printer.trim() || "AON 58mm", cut });
+    onClose();
+  }
+  const card = (id, title, desc) => (
+    <button
+      onClick={() => setMode(id)}
+      style={{ textAlign: "left", width: "100%", padding: "12px 14px", marginBottom: 8, borderRadius: 14, cursor: "pointer", fontFamily: "inherit", color: UI.text,
+        border: `1.5px solid ${mode === id ? UI.green : UI.line}`, background: mode === id ? UI.greenTint : "#fff" }}
+    >
+      <div style={{ fontWeight: 800, fontSize: 13.5 }}>{mode === id ? "● " : "○ "}{title}</div>
+      <div style={{ fontSize: 12, color: UI.muted, marginTop: 3 }}>{desc}</div>
+    </button>
+  );
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(20,33,15,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 90, padding: 16 }}>
+      <div style={{ background: "#fff", borderRadius: 22, width: "100%", maxWidth: 440, maxHeight: "92vh", overflow: "auto", padding: 22, fontFamily: UI.font, color: UI.text, boxShadow: "0 24px 60px rgba(0,0,0,0.3)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+          <div style={{ fontSize: 18, fontWeight: 800 }}>Impresora de recibos</div>
+          <button onClick={onClose} style={{ border: `1px solid ${UI.line}`, background: "#fff", borderRadius: "50%", width: 34, height: 34, cursor: "pointer", fontSize: 15 }}>✕</button>
+        </div>
+        {card("qz", "Directa (recomendado)", "Letras grandes, negrita y centrado. Necesita el programa gratis QZ Tray en esta computadora.")}
+        {card("browser", "Por el navegador", "Solo texto sencillo. No necesita instalar nada.")}
+        {mode === "qz" && (
+          <div style={{ background: UI.soft, borderRadius: 14, padding: "12px 14px", margin: "4px 0 12px", fontSize: 12.5, lineHeight: 1.5 }}>
+            <b>Una sola vez:</b><br />
+            1. Descarga e instala QZ Tray desde <b>qz.io/download</b>.<br />
+            2. Ábrelo (queda un ícono junto al reloj).<br />
+            3. Toca "Probar impresión" y en el aviso de QZ elige <b>Allow</b> y marca <b>Remember this decision</b>.
+          </div>
+        )}
+        <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: UI.muted, margin: "6px 0 4px" }}>Nombre de la impresora en Windows</label>
+        <input value={printer} onChange={(e) => setPrinter(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: "11px 12px", borderRadius: 12, border: `1px solid ${UI.line}`, fontSize: 14, fontFamily: "inherit" }} />
+        <label style={{ display: "flex", alignItems: "center", gap: 8, margin: "12px 0", fontSize: 13 }}>
+          <input type="checkbox" checked={cut} onChange={(e) => setCut(e.target.checked)} /> Mi impresora tiene cuchilla de corte
+        </label>
+        {msg && (
+          <div style={{ padding: "10px 12px", borderRadius: 12, fontSize: 13, marginBottom: 12, background: msg.ok ? UI.greenTint : UI.redTint, color: msg.ok ? UI.greenDark : "#A5302A", fontWeight: 600 }}>{msg.text}</div>
+        )}
+        <div style={{ display: "flex", gap: 10 }}>
+          <button onClick={test} disabled={busy} style={{ flex: 1, padding: "12px 0", borderRadius: 14, border: `1px solid ${UI.line}`, background: "#fff", fontWeight: 800, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>
+            {busy ? "Probando..." : "Probar impresión"}
+          </button>
+          <button onClick={save} style={{ flex: 1, padding: "12px 0", borderRadius: 14, border: "none", background: UI.green, color: "#fff", fontWeight: 800, fontSize: 13.5, cursor: "pointer", fontFamily: "inherit" }}>Guardar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ReceiptModal({ sale, onClose }) {
   const date = new Date(sale.time);
