@@ -7818,13 +7818,41 @@ function loadQZ() {
   }
   return qzLoadPromise;
 }
-async function printViaQZ(bytes, printerName) {
+let qzReady = false;
+let qzConnectPromise = null;
+// Conecta a QZ Tray y espera a que la conexión esté realmente establecida (evita el error "sendData is not a function",
+// que pasa cuando se manda a imprimir mientras el websocket todavía está "conectando").
+async function ensureQZ(forceReconnect) {
   const qz = await loadQZ();
-  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 1, delay: 1 });
+  if (!forceReconnect && qzReady && qz.websocket.isActive()) return qz;
+  if (!qzConnectPromise) {
+    qzConnectPromise = (async () => {
+      qzReady = false;
+      try { if (qz.websocket.isActive()) await qz.websocket.disconnect(); } catch (e) {}
+      try { qz.websocket.setClosedCallbacks(() => { qzReady = false; }); } catch (e) {}
+      await qz.websocket.connect({ retries: 2, delay: 1 });
+      qzReady = true;
+    })().finally(() => { qzConnectPromise = null; });
+  }
+  await qzConnectPromise;
+  return qz;
+}
+async function sendToQZ(qz, bytes, printerName) {
   let printer = await qz.printers.find(printerName);
   if (Array.isArray(printer)) printer = printer[0];
   const cfg = qz.configs.create(printer);
   await qz.print(cfg, [{ type: "raw", format: "command", flavor: "base64", data: bytesToBase64(bytes) }]);
+}
+async function printViaQZ(bytes, printerName) {
+  let qz = await ensureQZ(false);
+  try {
+    await sendToQZ(qz, bytes, printerName);
+  } catch (e) {
+    // Conexión a medias o vencida: se reconecta desde cero y se reintenta una vez.
+    qzReady = false;
+    qz = await ensureQZ(true);
+    await sendToQZ(qz, bytes, printerName);
+  }
 }
 
 function getPrinterSettings() {
