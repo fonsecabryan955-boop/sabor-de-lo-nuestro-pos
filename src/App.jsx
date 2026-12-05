@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { createClient } from "@supabase/supabase-js";
 import { Plus, Minus, X, Send, CheckCircle2, Clock, ChefHat, UtensilsCrossed, Receipt, Bike, BarChart3, Lock, Printer, UserCheck, Wallet, Tag, Tv, Percent, Users, Archive, ClipboardList, CalendarClock, Search } from "lucide-react";
-
 const supabaseUrl = "https://tgzxcmorfgpblfsgwcgv.supabase.co";
 const supabaseKey = "sb_publishable_BDJcoHqoybh94C8tm0AoLg_rsQuZ51P";
 const supabase = createClient(supabaseUrl, supabaseKey);
 const DEFAULT_BRANCH_ID = "main"; // ✅ Sucursal original (Masatepe) — no se toca para no perder los datos ya guardados
 const BRANCHES_REGISTRY_ID = "__branches__"; // fila especial en pos_state que guarda la lista de sucursales
-
 const RESTAURANT_NAME = "El Sabor de lo Nuestro Masatepe";
 // Logo de marca para el pie (parte de atrás) de los recibos/comprobantes impresos:
 // tenedor y cuchara juntos, "El Sabor de lo Nuestro" en naranja, "MASATEPE" debajo.
@@ -24,7 +22,6 @@ const LATE_GRACE_MIN = 10;
 const DEFAULT_PIN = "1234";
 const POLL_MS = 4000;
 const PAYDAY_DAYS = [15, 30]; // días del mes en que aparece el aviso de pago (quincenal)
-
 // Semilla inicial del menú — a partir de aquí el menú se administra desde la app (botón "Gestionar menú" en Mesas)
 const DEFAULT_MENU = [
   { id: "b1", name: "Hamburguesa Clásica", price: 190, cat: "Hamburguesas", active: true },
@@ -54,7 +51,6 @@ const DEFAULT_MENU = [
   { id: "d3", name: "Jugo de Naranja", price: 40, cat: "Bebidas", active: true },
   { id: "d4", name: "Hi-C", price: 30, cat: "Bebidas", active: true },
 ];
-
 const DEFAULT_CATS = [
   { name: "Hamburguesas", icon: "🍔" },
   { name: "Frappés", icon: "🥤" },
@@ -65,7 +61,6 @@ const DEFAULT_CATS = [
   { name: "Salsas", icon: "🥫" },
   { name: "Bebidas", icon: "🧃" },
 ];
-
 const INVENTORY_UNITS = ["unidad", "lb", "kg", "g", "litro", "ml", "paquete"];
 const INVENTORY_CATEGORIES = ["Carnes", "Verduras y frutas", "Lácteos", "Abarrotes", "Bebidas", "Empaques y desechables", "Limpieza", "Otros"];
 const EXPENSE_CATEGORIES = [
@@ -77,7 +72,7 @@ const EXPENSE_CATEGORIES = [
   { id: "Transporte", icon: "🚚", label: "Transporte / Combustible", color: "#0288D1" },
   { id: "Publicidad", icon: "📣", label: "Publicidad y marketing", color: "#D81B60" },
   { id: "Impuestos", icon: "🏛️", label: "Impuestos y trámites", color: "#455A64" },
-  { id: "Otro", icon: "🧾", label: "Otro gasto", color: "#6B7A63" },
+  { id: "Otro", icon: "🧾", label: "Otro gasto", color: "#8a7a63" },
 ];
 function expenseCatMeta(catId) {
   return EXPENSE_CATEGORIES.find((c) => c.id === (catId || "Otro")) || EXPENSE_CATEGORIES[EXPENSE_CATEGORIES.length - 1];
@@ -88,7 +83,7 @@ const MOVEMENT_TYPES = {
   merma:       { label: "Merma / Pérdida",  short: "Merma",   dir: -1, icon: "🔴", color: "#D1453A", bg: "rgba(193,39,45,0.08)" },
   ajuste_mas:  { label: "Ajuste por conteo (+)", short: "Ajuste +", dir: 1,  icon: "⚖️", color: "#3E7FD9", bg: "rgba(62,127,217,0.08)" },
   ajuste_menos:{ label: "Ajuste por conteo (−)", short: "Ajuste −", dir: -1, icon: "⚖️", color: "#3E7FD9", bg: "rgba(62,127,217,0.08)" },
-  venta:       { label: "Venta (automático)", short: "Venta", dir: -1, icon: "🛒", color: "#6B7A63", bg: "rgba(138,122,99,0.08)" },
+  venta:       { label: "Venta (automático)", short: "Venta", dir: -1, icon: "🛒", color: "#8a7a63", bg: "rgba(138,122,99,0.08)" },
   // compatibilidad con registros antiguos
   entrada:     { label: "Entrada", short: "Entrada", dir: 1,  icon: "🟢", color: "#2E7D32", bg: "rgba(46,125,50,0.08)" },
   salida:      { label: "Salida", short: "Salida", dir: -1, icon: "🔴", color: "#D1453A", bg: "rgba(193,39,45,0.08)" },
@@ -99,7 +94,6 @@ const WING_SAUCES = [
   { id: "ranch", label: "Ranch" },
   { id: "casa", label: "Salsa de la Casa" },
 ];
-
 function money(n) {
   return "C$" + (n || 0).toLocaleString("es-NI", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
@@ -214,119 +208,96 @@ function initialState() {
 function todayStr() {
   return new Date().toDateString();
 }
-
-// ===== Capa de animaciones y botones premium (global) =====
-const PREMIUM_FX_CSS = `
-  @keyframes fxFade { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes fxPop { from { opacity: 0; transform: translateY(18px) scale(0.95); } to { opacity: 1; transform: translateY(0) scale(1); } }
-  @keyframes fxItem { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
-  @keyframes fxRipple { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(9); opacity: 0; } }
-  @keyframes fxToast { 0% { opacity: 0; margin-top: -34px; } 100% { opacity: 1; margin-top: 0; } }
-  @keyframes fxFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-  @keyframes fxBar { 0% { left: -45%; } 100% { left: 105%; } }
-  @keyframes fxGlow { 0%,100% { box-shadow: 0 18px 40px rgba(18,161,0,0.30); } 50% { box-shadow: 0 22px 54px rgba(18,161,0,0.55); } }
-
-  /* Ventanas emergentes: el fondo aparece suave y la tarjeta "salta" con resorte */
-  div[style*="position: fixed"]:not(.fx-toast) { animation: fxFade 0.22s ease backwards; }
-  div[style*="position: fixed"]:not(.fx-toast) > div:only-child { animation: fxPop 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; }
-  .fx-toast { animation: fxToast 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
-
-  /* Las tarjetas de cada cuadrícula entran escalonadas, una tras otra */
-  .shell-view [style*="display: grid"] > *, div[style*="position: fixed"] [style*="display: grid"] > * { animation: fxItem 0.45s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
-  .shell-view [style*="display: grid"] > *:nth-child(2) { animation-delay: 0.04s; }
-  .shell-view [style*="display: grid"] > *:nth-child(3) { animation-delay: 0.08s; }
-  .shell-view [style*="display: grid"] > *:nth-child(4) { animation-delay: 0.12s; }
-  .shell-view [style*="display: grid"] > *:nth-child(5) { animation-delay: 0.16s; }
-  .shell-view [style*="display: grid"] > *:nth-child(6) { animation-delay: 0.2s; }
-  .shell-view [style*="display: grid"] > *:nth-child(7) { animation-delay: 0.24s; }
-  .shell-view [style*="display: grid"] > *:nth-child(8) { animation-delay: 0.28s; }
-  .shell-view [style*="display: grid"] > *:nth-child(n+9) { animation-delay: 0.32s; }
-
-  /* Botones: tacto y brillo premium */
-  button { -webkit-user-select: none; user-select: none; }
-  button:focus-visible { outline: 3px solid rgba(18,161,0,0.40); outline-offset: 2px; }
-  button.btn-shine { position: relative; overflow: hidden; }
-  button.btn-shine::before {
-    content: ""; position: absolute; top: 0; left: -70%; width: 45%; height: 100%; pointer-events: none;
-    background: linear-gradient(100deg, transparent, rgba(255,255,255,0.45), transparent); transform: skewX(-20deg); transition: left 0.65s ease;
-  }
-  button.btn-shine:not(:disabled):hover::before { left: 135%; }
-  button.btn-shine:not(:disabled):hover { transform: translateY(-2px); filter: brightness(1.06) drop-shadow(0 8px 12px rgba(18,161,0,0.30)); }
-  .fx-ripple { position: fixed; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; pointer-events: none; z-index: 99999; background: rgba(18,161,0,0.30); animation: fxRipple 0.6s ease-out forwards; }
-  .fx-ripple.fx-ripple-light { background: rgba(255,255,255,0.55); }
-
-  input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: #12A100; }
-
-  /* Pantalla de carga */
-  .fx-splash-logo { animation: fxFloat 2.4s ease-in-out infinite, fxGlow 2.4s ease-in-out infinite; }
-  .fx-splash-bar { position: relative; width: 150px; height: 5px; border-radius: 10px; background: rgba(18,161,0,0.14); overflow: hidden; }
-  .fx-splash-bar span { position: absolute; top: 0; bottom: 0; width: 45%; border-radius: 10px; background: linear-gradient(90deg, #22D63C, #0B8A00); animation: fxBar 1.3s ease-in-out infinite; }
-
-  @media (prefers-reduced-motion: reduce) { * { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; } }
-`;
-
-function installPremiumFx() {
-  if (typeof document === "undefined") return undefined;
-  if (!document.getElementById("premium-fx")) {
-    const st = document.createElement("style");
-    st.id = "premium-fx";
-    st.textContent = PREMIUM_FX_CSS;
-    document.head.appendChild(st);
-  }
-  const reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  // Al pasar el mouse por un botón con degradado le activa el brillo deslizante.
-  function onOver(e) {
-    const b = e.target && e.target.closest ? e.target.closest("button") : null;
-    if (!b || b.dataset.fx || b.disabled) return;
-    b.dataset.fx = "1";
-    if (b.closest("aside")) return;
-    const cs = getComputedStyle(b);
-    if (cs.backgroundImage.indexOf("gradient") >= 0 && b.offsetWidth >= 64 && (cs.position === "static" || cs.position === "relative")) b.classList.add("btn-shine");
-  }
-  // Al tocar un botón: onda de luz donde se tocó + vibración corta en celular.
-  function onDown(e) {
-    const b = e.target && e.target.closest ? e.target.closest("button") : null;
-    if (!b || b.disabled) return;
-    try { if (navigator.vibrate) navigator.vibrate(6); } catch (err) {}
-    if (reduce) return;
-    const cs = getComputedStyle(b);
-    const r = document.createElement("span");
-    r.className = "fx-ripple" + (cs.backgroundImage.indexOf("gradient") >= 0 ? " fx-ripple-light" : "");
-    r.style.left = e.clientX + "px";
-    r.style.top = e.clientY + "px";
-    document.body.appendChild(r);
-    setTimeout(() => { try { r.remove(); } catch (err) {} }, 650);
-  }
-  document.addEventListener("mouseover", onOver, true);
-  document.addEventListener("pointerdown", onDown, { capture: true, passive: true });
-  return () => {
-    document.removeEventListener("mouseover", onOver, true);
-    document.removeEventListener("pointerdown", onDown, true);
-  };
-}
-
-function LoadingSplash({ text }) {
+// Pantalla de carga con la marca del restaurante
+function SplashScreen() {
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, background: "linear-gradient(150deg, #FFFFFF, #E9F4E1)", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
-      <style>{PREMIUM_FX_CSS}</style>
-      <div className="fx-splash-logo" style={{ width: 80, height: 80, borderRadius: 26, background: "linear-gradient(135deg, #22D63C, #0B8A00)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 40 }}>🍔</div>
-      <div style={{ fontWeight: 800, fontSize: 19, color: "#14210F", letterSpacing: -0.4 }}>El Sabor de lo Nuestro</div>
-      <div className="fx-splash-bar"><span /></div>
-      <div style={{ fontSize: 12, color: "#6B7A63", fontWeight: 600 }}>{text || "Cargando…"}</div>
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "linear-gradient(160deg, #F2ECD8, #FBF7EA)", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap');
+        @keyframes splashBar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+        @keyframes splashFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+      `}</style>
+      <div style={{ fontSize: 44, animation: "splashFloat 2.2s ease-in-out infinite" }}>🍴</div>
+      <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 26, color: "#E8862E", marginTop: 8 }}>El Sabor de lo Nuestro</div>
+      <div style={{ fontSize: 11, letterSpacing: 5, fontWeight: 800, color: "#000", marginTop: 4 }}>MASATEPE</div>
+      <div style={{ width: 150, height: 4, borderRadius: 10, background: "rgba(18,161,0,0.15)", marginTop: 22, overflow: "hidden" }}>
+        <div style={{ width: "40%", height: "100%", borderRadius: 10, background: "linear-gradient(90deg, #12A100, #E8862E)", animation: "splashBar 1.3s ease-in-out infinite" }} />
+      </div>
+      <div style={{ fontSize: 11.5, color: "#5C7A3D", marginTop: 12, fontWeight: 700 }}>Cargando el sistema…</div>
     </div>
   );
 }
 
+// Reloj en vivo + lo cobrado hoy (no cuenta fiados pendientes)
+function TodayChip({ salesLog }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const iv = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(iv);
+  }, []);
+  const todayKey = now.toDateString();
+  const todays = (salesLog || []).filter((x) => new Date(x.time).toDateString() === todayKey && !(x.method === "Fiado" && !x.fiadoPaid));
+  const total = todays.reduce((sum, x) => sum + (Number(x.total) || 0), 0);
+  return (
+    <span
+      title="Lo cobrado hoy (sin contar fiados pendientes)"
+      style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: 20, border: "1px solid rgba(18,161,0,0.25)", background: "rgba(18,161,0,0.06)", fontWeight: 800, fontSize: 12, color: "#000" }}
+    >
+      <span>🕐 {now.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}</span>
+      <span style={{ width: 1, height: 14, background: "rgba(18,161,0,0.3)" }} />
+      <span style={{ color: "#12A100" }}>Hoy {money(total)}</span>
+      <span style={{ color: "#5C7A3D", fontWeight: 700 }}>{todays.length} {todays.length === 1 ? "venta" : "ventas"}</span>
+    </span>
+  );
+}
+
+// Si una pantalla falla, el sistema no se queda en blanco: muestra opciones para continuar.
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null, k: 0 };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    try { console.error("Error en el sistema:", error, info); } catch (e) {}
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, background: "#F2ECD8", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
+          <div style={{ maxWidth: 380, width: "100%", background: "#FBF7EA", border: "1px solid rgba(18,161,0,0.2)", borderRadius: 20, padding: 26, textAlign: "center", boxShadow: "0 18px 40px rgba(0,0,0,0.18)" }}>
+            <div style={{ fontSize: 40 }}>🛠️</div>
+            <div style={{ fontWeight: 800, fontSize: 18, color: "#000", marginTop: 6 }}>Algo falló en esta pantalla</div>
+            <div style={{ fontSize: 12.5, color: "#5C7A3D", marginTop: 6, lineHeight: 1.45 }}>
+              Tus ventas y pedidos están guardados. Toca Reintentar; si sigue igual, recarga la página.
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
+              <button onClick={() => this.setState({ error: null, k: this.state.k + 1 })} style={{ flex: 1, padding: 12, borderRadius: 12, border: "1px solid rgba(18,161,0,0.3)", background: "#fff", fontWeight: 800, cursor: "pointer" }}>Reintentar</button>
+              <button onClick={() => window.location.reload()} style={{ flex: 1, padding: 12, borderRadius: 12, border: "none", background: "linear-gradient(135deg, #D1453A, #E8862E)", color: "#fff", fontWeight: 800, cursor: "pointer" }}>Recargar</button>
+            </div>
+            <div style={{ fontSize: 10, color: "#8a7a63", marginTop: 12, wordBreak: "break-word" }}>{String((this.state.error && this.state.error.message) || this.state.error)}</div>
+          </div>
+        </div>
+      );
+    }
+    return <React.Fragment key={this.state.k}>{this.props.children}</React.Fragment>;
+  }
+}
 export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppInner />
+    </ErrorBoundary>
+  );
+}
+function AppInner() {
   const [state, setState] = useState(initialState());
   const [loaded, setLoaded] = useState(false);
   const [branchId, setBranchId] = useState(() => localStorage.getItem("sucursalId") || null);
   const [branches, setBranches] = useState([]);
   const [branchesLoaded, setBranchesLoaded] = useState(false);
-  const narrowShell = useIsNarrow(980);
-  const sidebarOn = !narrowShell;
-  useEffect(() => installPremiumFx(), []);
-
   // Registro de sucursales: vive en su propia fila de pos_state, separado del estado operativo
   // de cada sucursal (mesas/caja/inventario/etc.), para poder listar todas sin mezclarlas.
   useEffect(() => {
@@ -350,13 +321,11 @@ export default function App() {
     loadBranches();
     return () => { alive = false; };
   }, []);
-
   function pickBranch(id) {
     localStorage.setItem("sucursalId", id);
     initRef.current = false;
     setBranchId(id);
   }
-
   async function createBranch(name) {
     const id = "b" + Date.now();
     const next = [...branches, { id, name }];
@@ -409,12 +378,12 @@ export default function App() {
   const [audioReady, setAudioReady] = useState(false);
   const [notifPermission, setNotifPermission] = useState(() => (typeof Notification !== "undefined" ? Notification.permission : "unsupported"));
   const skipNextPoll = useRef(false);
+  const chargeGuardRef = useRef({}); // evita cobrar dos veces la misma cuenta por un doble toque
   const lastUpdatedRef = useRef(null); // updated_at (ms) de la última versión que este dispositivo ya tiene
   const initRef = useRef(false);
   const audioCtxRef = useRef(null);
   const prevStatusRef = useRef(null);
   const toastTimerRef = useRef(null);
-
   useEffect(() => {
     function unlock() {
       let ctx = audioCtxRef.current;
@@ -441,16 +410,6 @@ export default function App() {
       window.removeEventListener("touchstart", unlock);
     };
   }, []);
-
-  // Deja QZ Tray conectado de antemano (y lo vigila) para que imprimir sea inmediato.
-  useEffect(() => {
-    if (getPrinterSettings().mode !== "qz") return;
-    const warm = () => { if (getPrinterSettings().mode === "qz" && !qzReady) ensureQZ(false).catch(() => {}); };
-    warm();
-    const iv = setInterval(warm, 15000);
-    return () => clearInterval(iv);
-  }, []);
-
   function playReadyBeep() {
     const ctx = audioCtxRef.current;
     if (!ctx) return;
@@ -470,7 +429,6 @@ export default function App() {
       osc.stop(now + offset + 0.26);
     });
   }
-
   function playNewOrderBeep() {
     const ctx = audioCtxRef.current;
     if (!ctx) return;
@@ -490,7 +448,6 @@ export default function App() {
       osc.stop(now + offset + 0.15);
     });
   }
-
   // Notificación del navegador (banner del sistema) — funciona mientras la pestaña/app
   // siga abierta, aunque el empleado esté viendo otra cosa. No requiere servidor.
   function notifyBrowser(title, body) {
@@ -504,7 +461,6 @@ export default function App() {
     if (typeof Notification === "undefined") return;
     Notification.requestPermission().then((perm) => setNotifPermission(perm));
   }
-
   const persist = useCallback(async (next) => {
     if (!branchId) return;
     setState(next);
@@ -525,7 +481,6 @@ export default function App() {
       setLastSync(new Date());
     }
   }, [branchId]);
-
   useEffect(() => {
     if (!branchId) return;
     let alive = true;
@@ -584,7 +539,6 @@ export default function App() {
       clearInterval(iv);
     };
   }, [branchId]);
-
   useEffect(() => {
     if (loaded && !initRef.current && branchId) {
       initRef.current = true;
@@ -612,7 +566,6 @@ export default function App() {
         });
     }
   }, [loaded]);
-
   // Respaldo automático: una copia diaria del estado en pos_state (id "__backup__<sucursal>__<fecha>").
   // Se conservan los últimos 7 días. Para restaurar: copiar el `value` de la fila del día al registro de la sucursal.
   const stateRef = useRef(state);
@@ -640,7 +593,6 @@ export default function App() {
     const iv = setInterval(runBackup, 30 * 60 * 1000);
     return () => clearInterval(iv);
   }, [loaded, branchId]);
-
   function downloadBackup() {
     const stamp = new Date().toLocaleDateString("en-CA");
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -651,7 +603,6 @@ export default function App() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-
   const tables = Array.isArray(state.tables) ? state.tables : emptyTables();
   const sections = Array.isArray(state.sections) && state.sections.length ? state.sections : DEFAULT_SECTIONS;
   const deliveries = Array.isArray(state.deliveries) ? state.deliveries : [];
@@ -671,7 +622,6 @@ export default function App() {
   const menuCats = Array.isArray(state.menuCats) && state.menuCats.length ? state.menuCats : DEFAULT_CATS;
   const inventory = Array.isArray(state.inventory) ? state.inventory : [];
   const inventoryLog = Array.isArray(state.inventoryLog) ? state.inventoryLog : [];
-
   useEffect(() => {
     const current = {};
     tables.forEach((t) => { if (t.items.length) current["table" + t.id] = { status: t.kitchenStatus, label: `Mesa ${t.id}` }; });
@@ -704,7 +654,6 @@ export default function App() {
     }
     prevStatusRef.current = current;
   }, [tables, deliveries]);
-
   function withTables(fn) {
     persist({ ...state, tables: fn(tables) });
   }
@@ -846,7 +795,6 @@ export default function App() {
       tables: tables.map((t) => (t.section === name ? { ...t, section: fallback } : t)),
     });
   }
-
   function addItemToOrder(kind, id, menuItem) {
     const addFn = (items) => {
       const existing = items.find((it) => it.menuId === menuItem.id);
@@ -906,18 +854,20 @@ export default function App() {
       }));
     }
   }
-  function closeTicket(kind, id, method, discount, tip, itemMenuIds, bank, fiadoPersonName, cashGivenAmt) {
+  function closeTicket(kind, id, method, discount, tip, itemMenuIds, bank, fiadoPersonName, cashGivenAmount) {
+    const guardKey = `${kind}:${id}:${itemMenuIds && itemMenuIds.length ? itemMenuIds.join(",") : "all"}`;
+    const guardNow = Date.now();
+    if (chargeGuardRef.current[guardKey] && guardNow - chargeGuardRef.current[guardKey] < 2500) return;
+    chargeGuardRef.current[guardKey] = guardNow;
     const disc = discount && discount.value > 0 ? discount : null;
     const tipAmount = Number(tip) || 0;
     const bankInfo = (method === "Tarjeta" || method === "Transferencia") && bank ? bank : null;
     const fiadoInfo = method === "Fiado" ? { fiadoPerson: (fiadoPersonName || "").trim(), fiadoPaid: false } : {};
-    // Con cuánto pagó el cliente y el vuelto (solo efectivo)
-    function cashInfoFor(total) {
-      const given = Number(cashGivenAmt) || 0;
-      if (method !== "Efectivo" || given <= 0) return {};
-      const change = given - (total + tipAmount);
-      if (change < 0) return {};
-      return { cashGiven: given, change };
+    // Efectivo: guarda con cuánto pagó el cliente y el vuelto para que salgan en el recibo
+    const cashGivenNum = cashGivenAmount === undefined || cashGivenAmount === null || cashGivenAmount === "" ? null : Number(cashGivenAmount);
+    function cashInfoFor(due) {
+      if (method !== "Efectivo" || cashGivenNum === null || !isFinite(cashGivenNum) || cashGivenNum < due) return {};
+      return { paidWith: cashGivenNum, changeGiven: cashGivenNum - due };
     }
     function computeTotal(items) {
       const sub = orderTotal(items);
@@ -933,7 +883,7 @@ export default function App() {
       const remainingItems = splitting ? t.items.filter((it) => !itemMenuIds.includes(it.menuId)) : [];
       if (!chargedItems.length) return;
       const { subtotal, discountAmount, total } = computeTotal(chargedItems);
-      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "mesa", ref: `Mesa ${t.id}${splitting ? " (parte)" : ""}`, items: chargedItems, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total), time: new Date().toISOString() };
+      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "mesa", ref: `Mesa ${t.id}${splitting ? " (parte)" : ""}`, items: chargedItems, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
       const invResult = deductInventoryForSale(chargedItems);
       const next = {
         ...state,
@@ -949,7 +899,7 @@ export default function App() {
       const d = deliveries.find((d) => d.id === id);
       if (!d.items.length) return;
       const { subtotal, discountAmount, total } = computeTotal(d.items);
-      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "delivery", ref: d.customer, phone: d.phone, items: d.items, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total), time: new Date().toISOString() };
+      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "delivery", ref: d.customer, phone: d.phone, items: d.items, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
       const invResult = deductInventoryForSale(d.items);
       const next = {
         ...state,
@@ -1135,7 +1085,6 @@ export default function App() {
       expenses: expenses.filter((e) => e.time.slice(0, 7) !== monthKey),
     });
   }
-
   const nav = [
     { id: "mesas", label: "Mesas", icon: UtensilsCrossed },
     { id: "cocina", label: "Cocina", icon: ChefHat },
@@ -1151,38 +1100,41 @@ export default function App() {
     { id: "historial", label: "Historial", icon: Archive },
     { id: "menutv", label: "Menú TV", icon: Tv },
   ];
-
   const kiosk = !!new URLSearchParams(window.location.search).get("pantalla");
-
   if (!branchesLoaded) {
-    return <LoadingSplash />;
+    return <SplashScreen />;
   }
-
   if (!branchId) {
     return <BranchPicker branches={branches} onPick={pickBranch} onCreate={createBranch} />;
   }
-
   if (!loaded) {
-    return <LoadingSplash text="Cargando tu sucursal…" />;
+    return <SplashScreen />;
   }
-
-  const SHELL_INK = "#F3F6F0";
-  const SHELL_CARD = "#FFFFFF";
+  const SHELL_INK = "#F2ECD8";
+  const SHELL_CARD = "#FBF7EA";
   const SHELL_GOLD = "#12A100";
   const SHELL_EMBER = "#D1453A";
   const SHELL_AMBER = "#E8862E";
   const SHELL_CREAM = "#000000";
-  const SHELL_MUTED = "#6B7A63";
+  const SHELL_MUTED = "#5C7A3D";
+  const navBadgeCount = (navId) => {
+    if (navId === "cocina") {
+      const act = (x) => x.kitchenStatus === "pendiente" || x.kitchenStatus === "preparando";
+      return tables.filter(act).length + deliveries.filter(act).length;
+    }
+    if (navId === "caja") {
+      return tables.filter((t) => t.items.length > 0).length + deliveries.filter((d) => d.items.length > 0 && d.kitchenStatus !== "entregado").length;
+    }
+    return 0;
+  };
   const SHELL_LINE = "rgba(18,161,0,0.14)";
-  const sideMini = { padding: "8px 6px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.10)", background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.8)", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
   const currentBranchName = (branches.find((b) => b.id === branchId) || {}).name || RESTAURANT_NAME;
-
   return (
     <div style={{
       fontFamily: "'Plus Jakarta Sans', Arial, sans-serif",
-      background: view === "menutv" ? "#F7FAF3" : "#F3F6F0",
+      background: view === "menutv" ? "#FFF8ED" : `linear-gradient(160deg, ${SHELL_INK} 0%, #1a130d 55%, ${SHELL_INK} 100%)`,
       color: view === "menutv" ? "#000000" : SHELL_CREAM,
-      ...(view === "menutv" ? { position: "fixed", inset: 0, overflow: "hidden", display: "flex", flexDirection: "column" } : { minHeight: "100vh", paddingLeft: sidebarOn && !kiosk ? 252 : 0, boxSizing: "border-box" }),
+      ...(view === "menutv" ? { position: "fixed", inset: 0, overflow: "hidden", display: "flex", flexDirection: "column" } : { minHeight: "100vh" }),
     }}>
       {view !== "menutv" && (
         <style>{`
@@ -1191,7 +1143,6 @@ export default function App() {
           .shell-nav-btn:hover { transform: translateY(-1px); }
           .shell-nav-scroll::-webkit-scrollbar { height: 5px; }
           .shell-nav-scroll::-webkit-scrollbar-thumb { background: rgba(18,161,0,0.25); border-radius: 10px; }
-
           /* Pulido global 2026 para TODOS los botones del sistema: rebote al presionar,
              brillo al pasar el mouse, sin tocar el color/forma que ya tiene cada uno. */
           button:not(:disabled) {
@@ -1201,28 +1152,31 @@ export default function App() {
           button:not(:disabled):hover { filter: brightness(1.07); }
           button:not(:disabled):active { transform: scale(0.95); filter: brightness(0.97); }
           button:disabled { cursor: default; }
-          .shell-side-btn { transition: background 0.18s ease, color 0.18s ease, transform 0.12s ease; }
-          .shell-side-btn:hover { background: rgba(255,255,255,0.07) !important; color: #fff !important; transform: translateX(2px); }
-          .shell-side-mini:hover { background: rgba(255,255,255,0.12) !important; color: #fff !important; }
-          .shell-side-scroll::-webkit-scrollbar { width: 5px; }
-          .shell-side-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 10px; }
-          .shell-view { font-variant-numeric: tabular-nums; }
-          .shell-view h2 { letter-spacing: -0.5px; }
+          /* --- Pulido premium global --- */
           html { scroll-behavior: smooth; }
-          body { background: #F3F6F0; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+          body { font-family: 'Plus Jakarta Sans', Arial, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
           ::selection { background: rgba(18,161,0,0.22); }
-          input, select, textarea { font-family: inherit; transition: box-shadow 0.15s ease, border-color 0.15s ease; }
-          input:focus, select:focus, textarea:focus { outline: none; box-shadow: 0 0 0 3px rgba(18,161,0,0.22); border-color: #12A100 !important; }
-          ::-webkit-scrollbar { width: 8px; height: 8px; }
-          ::-webkit-scrollbar-thumb { background: rgba(20,33,15,0.18); border-radius: 10px; }
-          ::-webkit-scrollbar-thumb:hover { background: rgba(20,33,15,0.3); }
-          @keyframes shellViewIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-          .shell-view { animation: shellViewIn 0.28s cubic-bezier(.2,.9,.3,1); }
+          * { scrollbar-width: thin; scrollbar-color: rgba(18,161,0,0.35) transparent; }
+          *::-webkit-scrollbar { width: 8px; height: 8px; }
+          *::-webkit-scrollbar-thumb { background: rgba(18,161,0,0.3); border-radius: 10px; }
+          *::-webkit-scrollbar-track { background: transparent; }
+          input, select, textarea { transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+          input:focus, select:focus, textarea:focus { outline: none; border-color: #12A100 !important; box-shadow: 0 0 0 3px rgba(18,161,0,0.18); }
+          button:focus-visible { outline: 2px solid #12A100; outline-offset: 2px; }
+          button { touch-action: manipulation; }
+          input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+          input[type=number] { -moz-appearance: textfield; }
+          @keyframes shellViewIn { from { opacity: 0; } to { opacity: 1; } }
+          .shell-view { animation: shellViewIn 0.3s ease; }
+          @keyframes shellBadgePop { 0% { transform: scale(0.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+          .shell-badge { animation: shellBadgePop 0.35s ease; }
+          @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+          }
         `}</style>
       )}
       {readyToast && (
         <div
-          className="fx-toast"
           onClick={() => setReadyToast(null)}
           style={{
             position: "fixed", top: 14, left: "50%", transform: "translateX(-50%)", zIndex: 100,
@@ -1246,79 +1200,13 @@ export default function App() {
         style={{
           position: "fixed", bottom: 16, right: 16, zIndex: 100, width: 52, height: 52, borderRadius: "50%",
           border: "none", cursor: "pointer", fontSize: 22, display: "flex", alignItems: "center", justifyContent: "center",
-          background: audioReady ? "linear-gradient(135deg, #2E7D32, #26A65B)" : `linear-gradient(135deg, #16B800, #0B8A00)`, color: "#fff",
+          background: audioReady ? "linear-gradient(135deg, #2E7D32, #26A65B)" : `linear-gradient(135deg, ${SHELL_EMBER}, ${SHELL_AMBER})`, color: "#fff",
           boxShadow: audioReady ? "0 4px 16px rgba(38,166,91,0.4)" : "0 4px 16px rgba(193,39,45,0.4)",
         }}
       >
         {audioReady ? "🔊" : "🔇"}
       </button>
-      {!kiosk && view !== "menutv" && sidebarOn && (
-        <aside style={{
-          position: "fixed", top: 0, left: 0, bottom: 0, width: 252, zIndex: 45, display: "flex", flexDirection: "column", boxSizing: "border-box",
-          background: "linear-gradient(185deg, #0E3516 0%, #082410 55%, #051808 100%)", color: "#fff",
-          boxShadow: "6px 0 30px rgba(5,24,8,0.28)", overflow: "hidden",
-        }}>
-          <div style={{ position: "absolute", top: -90, left: -70, width: 260, height: 260, borderRadius: "50%", background: "radial-gradient(circle, rgba(34,214,60,0.20), transparent 70%)", pointerEvents: "none" }} />
-          <div style={{ position: "absolute", bottom: -100, right: -90, width: 280, height: 280, borderRadius: "50%", background: "radial-gradient(circle, rgba(212,175,55,0.14), transparent 70%)", pointerEvents: "none" }} />
-
-          <div style={{ padding: "22px 20px 16px", position: "relative", display: "flex", alignItems: "center", gap: 12 }}>
-            <div style={{ width: 46, height: 46, borderRadius: 15, background: "linear-gradient(135deg, #22D63C, #0B8A00)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 23, boxShadow: "0 10px 22px rgba(34,214,60,0.35)", flexShrink: 0 }}>🍔</div>
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 800, fontSize: 15, letterSpacing: -0.3, lineHeight: 1.15, color: "#fff" }}>El Sabor de lo Nuestro</div>
-              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: 2.4, color: "#D4AF37", marginTop: 3 }}>MASATEPE</div>
-            </div>
-          </div>
-          {branches.length > 1 && (
-            <div style={{ margin: "0 20px 8px", fontSize: 11, fontWeight: 700, color: "rgba(255,255,255,0.7)", background: "rgba(255,255,255,0.07)", borderRadius: 10, padding: "6px 10px", position: "relative" }}>📍 {currentBranchName}</div>
-          )}
-
-          <nav className="shell-side-scroll" style={{ flex: 1, overflowY: "auto", padding: "8px 12px", position: "relative" }}>
-            {nav.map((n) => {
-              const Icon = n.icon;
-              const active = view === n.id;
-              return (
-                <button
-                  key={n.id}
-                  className="shell-side-btn"
-                  onClick={() => setView(n.id)}
-                  style={{
-                    position: "relative", width: "100%", display: "flex", alignItems: "center", gap: 12, padding: "9px 12px", marginBottom: 4, borderRadius: 14, cursor: "pointer", textAlign: "left",
-                    border: "none", fontFamily: "inherit", fontWeight: active ? 800 : 600, fontSize: 13.5,
-                    background: active ? "linear-gradient(90deg, rgba(34,214,60,0.26), rgba(34,214,60,0.06))" : "transparent",
-                    color: active ? "#fff" : "rgba(255,255,255,0.62)",
-                  }}
-                >
-                  {active && <span style={{ position: "absolute", left: -12, top: 9, bottom: 9, width: 4, borderRadius: "0 4px 4px 0", background: "#22D63C", boxShadow: "0 0 12px #22D63C" }} />}
-                  <span style={{ width: 34, height: 34, borderRadius: 11, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, background: active ? "linear-gradient(135deg, #22D63C, #0B8A00)" : "rgba(255,255,255,0.07)", color: "#fff", boxShadow: active ? "0 6px 14px rgba(34,214,60,0.35)" : "none" }}>
-                    <Icon size={16} />
-                  </span>
-                  {n.label}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div style={{ padding: "12px 14px 16px", borderTop: "1px solid rgba(255,255,255,0.08)", position: "relative" }}>
-            <div title={connError || ""} style={{ display: "flex", alignItems: "center", gap: 8, background: connError ? "rgba(231,76,60,0.18)" : "rgba(255,255,255,0.06)", borderRadius: 12, padding: "8px 11px", marginBottom: 9 }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, background: connError ? "#FF6B5E" : "#22D63C", boxShadow: `0 0 10px ${connError ? "#FF6B5E" : "#22D63C"}` }} />
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 11.5, fontWeight: 800, color: connError ? "#FFB4AC" : "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{connError ? connStatus : "En línea"}</div>
-                <div style={{ fontSize: 10, color: "rgba(255,255,255,0.5)" }}>{lastSync ? "sync " + lastSync.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" }) : connStatus}</div>
-              </div>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-              {notifPermission !== "unsupported" && notifPermission !== "granted" && (
-                <button className="shell-side-mini" onClick={requestNotifPermission} title="Activar notificaciones de pedidos" style={sideMini}>🔔 Avisos</button>
-              )}
-              <button className="shell-side-mini" onClick={() => { playReadyBeep(); }} title="Probar sonido" style={sideMini}>{audioReady ? "🔊" : "🔇"} Sonido</button>
-              {adminUnlocked && <button className="shell-side-mini" onClick={() => setPrinterModalOpen(true)} title="Configurar impresora de recibos" style={sideMini}>🖨️ Impresora</button>}
-              {adminUnlocked && <button className="shell-side-mini" onClick={downloadBackup} title="Descargar respaldo de esta sucursal" style={sideMini}>💾 Respaldo</button>}
-            </div>
-          </div>
-        </aside>
-      )}
-
-      {!kiosk && view !== "menutv" && !sidebarOn && (
+      {!kiosk && view !== "menutv" && (
         <>
           <div style={{
             background: connError ? "rgba(193,39,45,0.15)" : "rgba(46,125,50,0.12)",
@@ -1329,16 +1217,15 @@ export default function App() {
             {connError ? `⚠️ ${connStatus}: ${connError}` : `✅ ${connStatus}${lastSync ? " · última sync " + lastSync.toLocaleTimeString("es-NI") : ""}`}
           </div>
           <div style={{
-            background: "rgba(255,255,255,0.92)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)", borderBottom: `1px solid ${SHELL_LINE}`,
-            boxShadow: "0 6px 24px rgba(20,33,15,0.06)", position: "sticky", top: 0, zIndex: 40,
-            padding: "16px 22px 12px", flexShrink: 0, overflow: "hidden",
+            background: `linear-gradient(160deg, ${SHELL_INK}, ${SHELL_CARD})`, borderBottom: `1px solid ${SHELL_LINE}`,
+            padding: "16px 22px 12px", flexShrink: 0, position: "relative", overflow: "hidden",
           }}>
             <div style={{ position: "absolute", top: -50, right: -40, width: 160, height: 160, borderRadius: "50%", background: "radial-gradient(circle, rgba(18,161,0,0.09), transparent 70%)", pointerEvents: "none" }} />
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 14, position: "relative" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div style={{ width: 44, height: 44, borderRadius: 14, background: "linear-gradient(135deg, #16B800, #0B7A00)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, boxShadow: "0 8px 18px rgba(18,161,0,0.32)", flexShrink: 0 }}>🍔</div>
+                <span style={{ fontSize: 26 }}>🍔🍗</span>
                 <div>
-                  <div style={{ fontWeight: 800, fontSize: 18, color: "#14210F", letterSpacing: -0.4, lineHeight: 1.1 }}>
+                  <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 18, color: SHELL_CREAM, letterSpacing: 0.2, lineHeight: 1.1 }}>
                     {RESTAURANT_NAME}
                   </div>
                   {branches.length > 1 && (
@@ -1346,7 +1233,8 @@ export default function App() {
                   )}
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <TodayChip salesLog={salesLog} />
                 {notifPermission !== "unsupported" && notifPermission !== "granted" && (
                   <button
                     onClick={requestNotifPermission}
@@ -1414,15 +1302,20 @@ export default function App() {
                     className="shell-nav-btn"
                     onClick={() => setView(n.id)}
                     style={{
-                      display: "flex", alignItems: "center", gap: 6, padding: "9px 16px", borderRadius: 999, cursor: "pointer",
+                      display: "flex", alignItems: "center", gap: 6, padding: "9px 15px", borderRadius: 10, cursor: "pointer",
                       fontWeight: 700, fontSize: 12.5, flexShrink: 0,
                       border: active ? `1px solid ${SHELL_GOLD}` : `1px solid ${SHELL_LINE}`,
-                      background: active ? `linear-gradient(135deg, #16B800, #0B8A00)` : "#FFFFFF",
+                      background: active ? `linear-gradient(135deg, ${SHELL_EMBER}, ${SHELL_AMBER})` : "rgba(18,161,0,0.03)",
                       color: active ? "#fff" : SHELL_MUTED,
                       boxShadow: active ? "0 6px 16px rgba(193,39,45,0.3)" : "none",
                     }}
                   >
                     <Icon size={15} /> {n.label}
+                    {navBadgeCount(n.id) > 0 && (
+                      <span key={navBadgeCount(n.id)} className="shell-badge" style={{ background: active ? "rgba(255,255,255,0.3)" : SHELL_EMBER, color: "#fff", borderRadius: 20, padding: "1px 7px", fontSize: 10.5, fontWeight: 800, lineHeight: "16px" }}>
+                        {navBadgeCount(n.id)}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -1430,8 +1323,7 @@ export default function App() {
           </div>
         </>
       )}
-
-      <div key={view} className={view === "menutv" ? "" : "shell-view"} style={view === "menutv" ? { padding: 0, flex: 1, minHeight: 0, width: "100%", boxSizing: "border-box", overflow: "hidden" } : { padding: "22px 20px 90px", maxWidth: 1240, margin: "0 auto", color: "#000000" }}>
+      <div key={view} className="shell-view" style={view === "menutv" ? { padding: 0, flex: 1, minHeight: 0, width: "100%", boxSizing: "border-box", overflow: "hidden" } : { padding: 20, maxWidth: 1100, margin: "0 auto", color: "#000000" }}>
         {view === "mesas" && (
           <MesasView
             tables={tables}
@@ -1446,9 +1338,7 @@ export default function App() {
             onDeleteSection={deleteSection}
           />
         )}
-
         {view === "cocina" && <CocinaView tables={tables} deliveries={deliveries} onAdvance={advanceKitchen} onToggleItem={toggleKitchenItemDone} kiosk={kiosk} />}
-
         {view === "caja" &&
           (adminUnlocked ? (
             <>
@@ -1458,11 +1348,9 @@ export default function App() {
           ) : (
             <PinGate pin={pin} employees={employees} onUnlock={(name) => setAdminUnlocked(name)} title="Caja protegida" subtitle="Ingresá el PIN para abrir la caja" />
           ))}
-
         {view === "delivery" && (
           <DeliveryView deliveries={deliveries} onNew={() => setShowNewDelivery(true)} onOpen={(id) => setActiveDelivery(id)} />
         )}
-
         {view === "encargos" && (
           <EncargosView
             encargos={encargos}
@@ -1478,15 +1366,11 @@ export default function App() {
             onCompleteDelivery={completeEncargoDelivery}
           />
         )}
-
         {view === "promos" && <PromoView promotions={promotions} onAdd={addPromotion} onDelete={deletePromotion} />}
-
         {view === "clientes" && <ClientesView salesLog={salesLog} />}
-
         {view === "empleados" && (
           <EmpleadosView employees={employees} clockRecords={clockRecords} payments={payments} onAdd={addEmployee} onClockIn={clockIn} onMarkAbsence={markAbsence} onDeleteClockRecord={deleteClockRecord} onAddPayment={addPayment} onDeletePayment={deletePayment} onToggleActive={toggleEmployeeActive} onDeleteEmployee={deleteEmployee} onUpdateEmployee={updateEmployee} />
         )}
-
         {view === "inventario" && (
           <InventoryView
             inventory={inventory}
@@ -1499,7 +1383,6 @@ export default function App() {
             onSetRecipe={setItemRecipe}
           />
         )}
-
         {view === "reportes" &&
           (adminUnlocked ? (
             <>
@@ -1509,7 +1392,6 @@ export default function App() {
           ) : (
             <PinGate pin={pin} employees={employees} onUnlock={(name) => setAdminUnlocked(name)} title="Reportes protegidos" subtitle="Ingresá el PIN para ver los reportes" />
           ))}
-
         {view === "historial" &&
           (adminUnlocked ? (
             <>
@@ -1519,7 +1401,6 @@ export default function App() {
           ) : (
             <PinGate pin={pin} employees={employees} onUnlock={(name) => setAdminUnlocked(name)} title="Historial protegido" subtitle="Ingresá el PIN para ver el historial" />
           ))}
-
         {view === "global" &&
           (adminUnlocked ? (
             <>
@@ -1529,10 +1410,8 @@ export default function App() {
           ) : (
             <PinGate pin={pin} employees={employees} onUnlock={(name) => setAdminUnlocked(name)} title="Reportes globales" subtitle="Ingresá el PIN para ver todas las sucursales" />
           ))}
-
         {view === "menutv" && <MenuBoardView promotions={promotions} menuItems={menuItems} menuCats={menuCats} kiosk={kiosk} tvShowPromos={state.tvShowPromos} onManage={() => setTvManagerOpen(true)} />}
       </div>
-
       {activeTable && (
         <OrderModal
           title={`Mesa ${activeTable}`}
@@ -1545,12 +1424,10 @@ export default function App() {
           onQty={(menuId, d) => changeQty("table", activeTable, menuId, d)}
           onNote={(menuId, note) => setNote("table", activeTable, menuId, note)}
           onSend={() => sendToKitchen("table", activeTable)}
-          onPrint={() => printOrderReceipt("table", `Mesa ${activeTable}`, tables.find((t) => t.id === activeTable).items)}
           onCancelOrder={() => { cancelOrder("table", activeTable); setActiveTable(null); }}
           onClose={() => setActiveTable(null)}
         />
       )}
-
       {activeDelivery && (
         <OrderModal
           title={`Delivery — ${deliveries.find((d) => d.id === activeDelivery).customer}`}
@@ -1563,12 +1440,10 @@ export default function App() {
           onQty={(menuId, d) => changeQty("delivery", activeDelivery, menuId, d)}
           onNote={(menuId, note) => setNote("delivery", activeDelivery, menuId, note)}
           onSend={() => sendToKitchen("delivery", activeDelivery)}
-          onPrint={() => { const d = deliveries.find((x) => x.id === activeDelivery); printOrderReceipt("delivery", d.customer, d.items, d.phone); }}
           onCancelOrder={() => { cancelOrder("delivery", activeDelivery); setActiveDelivery(null); }}
           onClose={() => setActiveDelivery(null)}
         />
       )}
-
       {showNewDelivery && (
         <NewDeliveryModal
           pickupCount={deliveries.filter((d) => d.type === "pickup").length}
@@ -1581,10 +1456,8 @@ export default function App() {
           onClose={() => setShowNewDelivery(false)}
         />
       )}
-
       {receiptFor && <ReceiptModal sale={receiptFor} onClose={() => setReceiptFor(null)} />}
       {printerModalOpen && <PrinterSettingsModal onClose={() => setPrinterModalOpen(false)} />}
-
       {menuManagerOpen && (
         <MenuManagerModal
           menuItems={menuItems}
@@ -1596,7 +1469,6 @@ export default function App() {
           onClose={() => setMenuManagerOpen(false)}
         />
       )}
-
       {tvManagerOpen && (
         <TvMenuManagerModal
           menuItems={menuItems}
@@ -1611,7 +1483,6 @@ export default function App() {
     </div>
   );
 }
-
 function statusStyle(kitchenStatus, hasItems) {
   if (!hasItems) return { grad: "linear-gradient(135deg, #26A65B, #158A4A)", text: "#fff", label: "Libre", icon: "🟢", glow: "rgba(38,166,91,0.4)" };
   if (!kitchenStatus) return { grad: "linear-gradient(135deg, #FFC107, #FF8F00)", text: "#000000", label: "Armando orden", icon: "📝", glow: "rgba(255,143,0,0.4)" };
@@ -1620,7 +1491,6 @@ function statusStyle(kitchenStatus, hasItems) {
   if (kitchenStatus === "listo") return { grad: "linear-gradient(135deg, #00E676, #00A152)", text: "#fff", label: "¡Listo!", icon: "✅", glow: "rgba(0,161,82,0.55)" };
   return { grad: "linear-gradient(135deg, #26A65B, #158A4A)", text: "#fff", label: "Libre", icon: "🟢", glow: "rgba(38,166,91,0.4)" };
 }
-
 function ReportesGlobalesView({ branches, currentBranchId }) {
   const [selectedDate, setSelectedDate] = useState(() => {
     const d = new Date();
@@ -1629,17 +1499,15 @@ function ReportesGlobalesView({ branches, currentBranchId }) {
   });
   const [rows, setRows] = useState(null);
   const [loading, setLoading] = useState(true);
-
   const GOLD = "#12A100";
   const CREAM = "#000000";
-  const MUTED = "#6B7A63";
+  const MUTED = "#5C7A3D";
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
-  const CARD = "#FFFFFF";
-  const CARD2 = "#F7FAF3";
-  const INK = "#F3F6F0";
+  const CARD = "#FBF7EA";
+  const CARD2 = "#F5EEDC";
+  const INK = "#F2ECD8";
   const LINE = "rgba(18,161,0,0.14)";
-
   async function loadAll() {
     setLoading(true);
     const dayStart = new Date(selectedDate + "T00:00:00");
@@ -1663,9 +1531,7 @@ function ReportesGlobalesView({ branches, currentBranchId }) {
     setRows(results);
     setLoading(false);
   }
-
   useEffect(() => { loadAll(); }, [selectedDate, branches]);
-
   const totals = rows ? rows.reduce((acc, r) => ({
     income: acc.income + (r.income || 0),
     expensesTotal: acc.expensesTotal + (r.expensesTotal || 0),
@@ -1673,14 +1539,12 @@ function ReportesGlobalesView({ branches, currentBranchId }) {
     salesCount: acc.salesCount + (r.salesCount || 0),
     net: acc.net + (r.net || 0),
   }), { income: 0, expensesTotal: 0, fiadoPending: 0, salesCount: 0, net: 0 }) : null;
-
   return (
     <div style={{ fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap');`}</style>
-
       <div style={{
-        background: `linear-gradient(150deg, #FFFFFF 0%, #F1F8EB 100%)`, borderRadius: 22, padding: "24px 26px", marginBottom: 22,
-        border: `1px solid ${LINE}`, boxShadow: "0 10px 30px rgba(20,33,15,0.08)",
+        background: `linear-gradient(160deg, ${INK}, #211710 60%, ${INK})`, borderRadius: 22, padding: "24px 26px", marginBottom: 22,
+        border: `1px solid ${LINE}`, boxShadow: "0 18px 40px rgba(0,0,0,0.35)",
       }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
           <div>
@@ -1692,7 +1556,6 @@ function ReportesGlobalesView({ branches, currentBranchId }) {
             <button onClick={loadAll} style={{ padding: "9px 14px", borderRadius: 9, border: `1px solid ${LINE}`, background: "rgba(18,161,0,0.05)", color: CREAM, cursor: "pointer", fontWeight: 700, fontSize: 12.5 }}>🔄 Actualizar</button>
           </div>
         </div>
-
         {totals && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginTop: 20 }}>
             <div style={{ background: "rgba(18,161,0,0.035)", border: `1px solid ${LINE}`, borderRadius: 14, padding: "13px 16px", borderLeft: "3px solid #27AE60" }}>
@@ -1714,9 +1577,7 @@ function ReportesGlobalesView({ branches, currentBranchId }) {
           </div>
         )}
       </div>
-
       {loading && <p style={{ color: MUTED, fontSize: 13 }}>Consultando todas las sucursales…</p>}
-
       {!loading && rows && (
         <div style={{ display: "grid", gap: 12 }}>
           {rows.map((r) => (
@@ -1748,20 +1609,18 @@ function ReportesGlobalesView({ branches, currentBranchId }) {
     </div>
   );
 }
-
 function BranchPicker({ branches, onPick, onCreate }) {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const GOLD = "#12A100";
   const CREAM = "#000000";
-  const MUTED = "#6B7A63";
+  const MUTED = "#5C7A3D";
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
-  const INK = "#F3F6F0";
+  const INK = "#F2ECD8";
   const LINE = "rgba(18,161,0,0.14)";
-
   return (
-    <div style={{ minHeight: "100vh", background: `linear-gradient(150deg, #FFFFFF 0%, #F1F8EB 100%)`, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
+    <div style={{ minHeight: "100vh", background: `linear-gradient(160deg, ${INK}, #211710 60%, ${INK})`, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap');
         button:not(:disabled) { transition: transform 0.12s cubic-bezier(.34,1.56,.64,1), filter 0.15s ease; -webkit-tap-highlight-color: transparent; }
@@ -1774,7 +1633,6 @@ function BranchPicker({ branches, onPick, onCreate }) {
           <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 22, color: CREAM, margin: 0 }}>¿En qué sucursal estás?</h2>
           <p style={{ fontSize: 12.5, color: MUTED, marginTop: 6 }}>Este dispositivo va a quedar asignado a esa sucursal.</p>
         </div>
-
         <div style={{ display: "grid", gap: 10, marginBottom: 18 }}>
           {branches.map((b) => (
             <button
@@ -1782,14 +1640,13 @@ function BranchPicker({ branches, onPick, onCreate }) {
               onClick={() => onPick(b.id)}
               style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderRadius: 14, border: `1px solid ${LINE}`, background: "rgba(18,161,0,0.03)", color: CREAM, cursor: "pointer", textAlign: "left" }}
             >
-              <span style={{ width: 38, height: 38, borderRadius: "50%", background: `linear-gradient(135deg, #16B800, #0B8A00)`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 15, color: "#fff", flexShrink: 0 }}>
+              <span style={{ width: 38, height: 38, borderRadius: "50%", background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 15, color: "#fff", flexShrink: 0 }}>
                 {b.name.charAt(0).toUpperCase()}
               </span>
               <span style={{ fontWeight: 700, fontSize: 14.5 }}>{b.name}</span>
             </button>
           ))}
         </div>
-
         {adding ? (
           <div style={{ background: "rgba(18,161,0,0.03)", border: `1px solid ${LINE}`, borderRadius: 14, padding: 16 }}>
             <div style={{ fontSize: 12, fontWeight: 700, color: GOLD, marginBottom: 8 }}>Nombre de la nueva sucursal</div>
@@ -1804,7 +1661,7 @@ function BranchPicker({ branches, onPick, onCreate }) {
               <button
                 disabled={!name.trim()}
                 onClick={() => onCreate(name.trim())}
-                style={{ flex: 1, padding: 10, borderRadius: 10, border: "none", background: `linear-gradient(135deg, #16B800, #0B8A00)`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: name.trim() ? 1 : 0.5 }}
+                style={{ flex: 1, padding: 10, borderRadius: 10, border: "none", background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: name.trim() ? 1 : 0.5 }}
               >
                 Crear sucursal
               </button>
@@ -1822,26 +1679,23 @@ function BranchPicker({ branches, onPick, onCreate }) {
     </div>
   );
 }
-
 function LockNowButton({ onLock, unlockedBy }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
-      <div style={{ fontSize: 11.5, color: "#6B7A63", fontWeight: 700 }}>🔓 Sesión abierta: <span style={{ color: "#2E7D32" }}>{unlockedBy || "—"}</span></div>
+      <div style={{ fontSize: 11.5, color: "#8a7a63", fontWeight: 700 }}>🔓 Sesión abierta: <span style={{ color: "#2E7D32" }}>{unlockedBy || "—"}</span></div>
       <button
         onClick={() => { if (window.confirm("¿Bloquear esta sección ahora? Vas a necesitar el PIN de nuevo para volver a entrar.")) onLock(); }}
-        style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700, color: "#6B7A63", background: "rgba(0,0,0,0.04)", border: "1px solid #E3E9DE", borderRadius: 20, padding: "6px 14px", cursor: "pointer" }}
+        style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 700, color: "#8a7a63", background: "rgba(0,0,0,0.04)", border: "1px solid #E5D9C3", borderRadius: 20, padding: "6px 14px", cursor: "pointer" }}
       >
         <Lock size={12} /> Bloquear ahora
       </button>
     </div>
   );
 }
-
 function PinGate({ pin, employees, onUnlock, title, subtitle }) {
   const [val, setVal] = useState("");
   const [err, setErr] = useState(false);
   const [shake, setShake] = useState(false);
-
   function tryUnlock(v) {
     const matchedEmployee = (employees || []).find((emp) => emp.accessPin && emp.accessPin === v);
     if (v === pin) {
@@ -1862,19 +1716,17 @@ function PinGate({ pin, employees, onUnlock, title, subtitle }) {
     setErr(false);
     setVal((v) => v.slice(0, -1));
   }
-
   const GOLD = "#12A100";
   const CREAM = "#000000";
-  const MUTED = "#6B7A63";
+  const MUTED = "#5C7A3D";
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
-  const INK = "#F3F6F0";
+  const INK = "#F2ECD8";
   const LINE = "rgba(18,161,0,0.14)";
-
   return (
     <div style={{
       maxWidth: 340, margin: "40px auto", textAlign: "center", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif",
-      background: `linear-gradient(150deg, #FFFFFF 0%, #F1F8EB 100%)`, borderRadius: 24, padding: "32px 26px",
+      background: `linear-gradient(160deg, ${INK}, #211710 60%, ${INK})`, borderRadius: 24, padding: "32px 26px",
       border: `1px solid ${LINE}`, boxShadow: "0 20px 44px rgba(0,0,0,0.4)", position: "relative", overflow: "hidden",
     }}>
       <style>{`
@@ -1886,14 +1738,12 @@ function PinGate({ pin, employees, onUnlock, title, subtitle }) {
         .pg-key:active { transform: scale(0.92); background: rgba(18,161,0,0.18) !important; }
       `}</style>
       <div style={{ position: "absolute", top: -70, right: -70, width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle, rgba(18,161,0,0.10), transparent 70%)" }} />
-
       <div style={{ position: "relative" }}>
-        <div style={{ width: 56, height: 56, borderRadius: "50%", background: `linear-gradient(135deg, #16B800, #0B8A00)`, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", boxShadow: "0 8px 20px rgba(18,161,0,0.35)" }}>
+        <div style={{ width: 56, height: 56, borderRadius: "50%", background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", boxShadow: "0 8px 20px rgba(193,39,45,0.35)" }}>
           <Lock size={24} color="#fff" />
         </div>
         <h3 style={{ margin: 0, fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 19, color: CREAM }}>{title || "Acceso restringido"}</h3>
         <p style={{ fontSize: 12.5, color: MUTED, margin: "6px 0 22px" }}>{subtitle || "Ingresá el PIN para continuar"}</p>
-
         <div style={{ display: "flex", justifyContent: "center", gap: 12, marginBottom: 22, animation: shake ? "pgShake 0.38s ease" : "none" }}>
           {Array.from({ length: Math.max(pin ? pin.length : 4, 4) }).map((_, i) => (
             <div key={i} className="pg-dot" style={{
@@ -1904,9 +1754,7 @@ function PinGate({ pin, employees, onUnlock, title, subtitle }) {
             }} />
           ))}
         </div>
-
         {err && <p style={{ color: EMBER, fontSize: 12, fontWeight: 700, marginTop: -14, marginBottom: 16 }}>❌ PIN incorrecto, intentá de nuevo</p>}
-
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginBottom: 8 }}>
           {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
             <button key={d} className="pg-key" onClick={() => press(d)} style={{ padding: "14px 0", fontSize: 18, fontWeight: 700, borderRadius: 12, border: `1px solid ${LINE}`, background: "rgba(18,161,0,0.03)", color: CREAM, cursor: "pointer" }}>
@@ -1923,13 +1771,12 @@ function PinGate({ pin, employees, onUnlock, title, subtitle }) {
             ⌫
           </button>
         </div>
-
         <button
           onClick={() => tryUnlock(val)}
           disabled={val.length < (pin ? pin.length : 4)}
           style={{
             marginTop: 8, width: "100%", padding: 13, border: "none", borderRadius: 12, fontSize: 14,
-            background: val.length >= (pin ? pin.length : 4) ? `linear-gradient(135deg, #16B800, #0B8A00)` : "rgba(18,161,0,0.06)",
+            background: val.length >= (pin ? pin.length : 4) ? `linear-gradient(135deg, ${EMBER}, ${AMBER})` : "rgba(18,161,0,0.06)",
             color: val.length >= (pin ? pin.length : 4) ? "#fff" : MUTED, fontWeight: 800, cursor: val.length >= (pin ? pin.length : 4) ? "pointer" : "default",
             boxShadow: val.length >= (pin ? pin.length : 4) ? "0 8px 20px rgba(193,39,45,0.3)" : "none",
           }}
@@ -1940,7 +1787,6 @@ function PinGate({ pin, employees, onUnlock, title, subtitle }) {
     </div>
   );
 }
-
 // ===== Diseño moderno compartido (Mesas, Pedidos, Empleados) =====
 const UI = {
   text: "#14210F", muted: "#6B7A63", line: "rgba(20,33,15,0.09)", card: "#FFFFFF", soft: "#F5F7F2",
@@ -1951,7 +1797,6 @@ const UI = {
   font: "'Plus Jakarta Sans', Arial, sans-serif",
 };
 const UI_FONT_IMPORT = "@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');";
-
 function useIsNarrow(px = 760) {
   const [narrow, setNarrow] = useState(typeof window !== "undefined" ? window.innerWidth < px : false);
   useEffect(() => {
@@ -1961,7 +1806,6 @@ function useIsNarrow(px = 760) {
   }, [px]);
   return narrow;
 }
-
 // Color/estado de cada mesa según su pedido en cocina
 function tableTone(kitchenStatus, hasItems) {
   if (!hasItems) return { key: "libre", label: "Libre", dot: UI.green, bg: UI.greenTint, fg: UI.greenDark, ring: UI.line };
@@ -1971,7 +1815,6 @@ function tableTone(kitchenStatus, hasItems) {
   if (kitchenStatus === "listo") return { key: "listo", label: "¡Listo!", dot: UI.green, bg: "rgba(18,161,0,0.16)", fg: UI.greenDark, ring: UI.green };
   return { key: "libre", label: "Libre", dot: UI.green, bg: UI.greenTint, fg: UI.greenDark, ring: UI.line };
 }
-
 function TableElapsed({ occupiedAt }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -1982,7 +1825,6 @@ function TableElapsed({ occupiedAt }) {
   const mins = Math.max(0, Math.floor((now - new Date(occupiedAt).getTime()) / 60000));
   return <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.85 }}>⏱ {mins} min ocupada</span>;
 }
-
 function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemoveTable, onSetTableSection, onAddSection, onRenameSection, onDeleteSection }) {
   const [manageMode, setManageMode] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState(null);
@@ -2005,7 +1847,6 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
     if (filter === "listas") return k === "listo";
     return true;
   };
-
   const ghostBtn = { display: "flex", alignItems: "center", gap: 7, padding: "9px 15px", borderRadius: 12, cursor: "pointer", fontWeight: 700, fontSize: 12.5, border: `1px solid ${UI.line}`, background: "#fff", color: UI.text, fontFamily: "inherit" };
   const stats = [
     { label: "Mesas", value: tables.length, dot: UI.text },
@@ -2020,7 +1861,6 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
     { id: "cocina", label: "En cocina", n: enCocina },
     { id: "listas", label: "Listas", n: listas },
   ];
-
   return (
     <div style={{ fontFamily: UI.font, color: UI.text }}>
       <style>{`
@@ -2032,7 +1872,6 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
         .mz-ready { animation: mzPulse 1.8s infinite; }
         .mz-btn:hover { background: #F5F7F2 !important; }
       `}</style>
-
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
         <div>
           <h2 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: -0.5 }}>Mesas</h2>
@@ -2048,7 +1887,6 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
           </button>
         </div>
       </div>
-
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 16 }}>
         {stats.map((s) => (
           <div key={s.label} style={{ background: "#fff", border: `1px solid ${UI.line}`, borderRadius: 16, padding: "12px 14px", boxShadow: UI.shadow }}>
@@ -2059,7 +1897,6 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
           </div>
         ))}
       </div>
-
       <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, marginBottom: 18 }}>
         {chips.map((c) => {
           const on = filter === c.id;
@@ -2079,13 +1916,11 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
           );
         })}
       </div>
-
       {manageMode && (
         <div style={{ background: UI.greenTint, border: `1px solid ${UI.green}`, borderRadius: 14, padding: "10px 14px", marginBottom: 16, fontSize: 12.5 }}>
           Modo edición: toca la ✕ en una mesa libre para eliminarla, o 🗂️ para moverla de sección. Las mesas ocupadas no se pueden eliminar ni mover.
         </div>
       )}
-
       {sections.map((sec) => {
         const allSecTables = tables.filter((t) => (t.section || fallbackSection) === sec.name);
         const secTables = allSecTables.filter(matchesFilter);
@@ -2100,7 +1935,6 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
               </div>
               <button className="mz-btn" onClick={() => onAddTable(sec.name)} style={{ ...ghostBtn, padding: "6px 12px", fontSize: 12 }}>+ Agregar mesa</button>
             </div>
-
             {secTables.length === 0 ? (
               <div style={{ border: `1px dashed ${UI.line}`, borderRadius: 16, padding: 18, textAlign: "center", color: UI.muted, fontSize: 12.5, background: "#fff" }}>
                 Esta sección todavía no tiene mesas.
@@ -2186,7 +2020,6 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
           </div>
         );
       })}
-
       {tableToRemove && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(20,33,15,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 80, padding: 16 }}>
           <div style={{ background: "#fff", borderRadius: 20, width: "100%", maxWidth: 360, padding: 22, boxShadow: "0 20px 50px rgba(0,0,0,0.3)", fontFamily: UI.font }}>
@@ -2202,7 +2035,6 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
           </div>
         </div>
       )}
-
       {sectionManagerOpen && (
         <SectionManagerModal
           sections={sections}
@@ -2216,34 +2048,29 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
     </div>
   );
 }
-
 function SectionManagerModal({ sections, tables, onAdd, onRename, onDelete, onClose }) {
   const [newName, setNewName] = useState("");
   const [newIcon, setNewIcon] = useState("🍽️");
   const [editingName, setEditingName] = useState(null);
   const [editVal, setEditVal] = useState("");
   const [editIcon, setEditIcon] = useState("🍽️");
-
   const SECTION_ICON_IDEAS = ["🍽️", "🍸", "❄️", "☀️", "🌟", "🌿", "🎉", "🔥", "🛋️"];
-
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 85, padding: 16 }}>
-      <div style={{ background: "#F7FAF3", borderRadius: 18, width: "100%", maxWidth: 480, maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" }}>
-        <div style={{ background: "linear-gradient(135deg, #000000, #3d2f22)", color: "#F7FAF3", padding: "18px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <div style={{ background: "#FFF8ED", borderRadius: 18, width: "100%", maxWidth: 480, maxHeight: "88vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" }}>
+        <div style={{ background: "linear-gradient(135deg, #000000, #3d2f22)", color: "#FFF8ED", padding: "18px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>🗂️ Secciones del restaurante</h3>
-          <button onClick={onClose} style={{ background: "rgba(18,161,0,0.15)", border: "none", borderRadius: 8, color: "#F7FAF3", cursor: "pointer", padding: 6 }}><X size={20} /></button>
+          <button onClick={onClose} style={{ background: "rgba(18,161,0,0.15)", border: "none", borderRadius: 8, color: "#FFF8ED", cursor: "pointer", padding: 6 }}><X size={20} /></button>
         </div>
-
         <div style={{ padding: 18, overflow: "auto" }}>
-          <div style={{ fontSize: 12.5, color: "#6B7A63", marginBottom: 14 }}>
+          <div style={{ fontSize: 12.5, color: "#8a7a63", marginBottom: 14 }}>
             Organizá tu piso en zonas: por ejemplo Barra, Salón VIP, Sala con aire, Terraza. Cada mesa pertenece a una sección.
           </div>
-
-          <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 12, padding: 14, marginBottom: 18 }}>
+          <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 12, padding: 14, marginBottom: 18 }}>
             <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 8 }}>➕ Nueva sección</div>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
               {SECTION_ICON_IDEAS.map((ic) => (
-                <button key={ic} onClick={() => setNewIcon(ic)} style={{ fontSize: 16, padding: "5px 9px", borderRadius: 8, border: newIcon === ic ? "2px solid #D1453A" : "1px solid #E3E9DE", background: newIcon === ic ? "rgba(193,39,45,0.08)" : "#fff", cursor: "pointer" }}>{ic}</button>
+                <button key={ic} onClick={() => setNewIcon(ic)} style={{ fontSize: 16, padding: "5px 9px", borderRadius: 8, border: newIcon === ic ? "2px solid #D1453A" : "1px solid #E5D9C3", background: newIcon === ic ? "rgba(193,39,45,0.08)" : "#fff", cursor: "pointer" }}>{ic}</button>
               ))}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
@@ -2257,35 +2084,34 @@ function SectionManagerModal({ sections, tables, onAdd, onRename, onDelete, onCl
               </button>
             </div>
           </div>
-
-          <div style={{ fontSize: 12, textTransform: "uppercase", color: "#6B7A63", fontWeight: 700, marginBottom: 8 }}>Secciones actuales ({sections.length})</div>
+          <div style={{ fontSize: 12, textTransform: "uppercase", color: "#8a7a63", fontWeight: 700, marginBottom: 8 }}>Secciones actuales ({sections.length})</div>
           <div style={{ display: "grid", gap: 8 }}>
             {sections.map((s) => {
               const count = tables.filter((t) => (t.section || sections[0]?.name) === s.name).length;
               const isEditing = editingName === s.name;
               return (
-                <div key={s.name} style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 10, padding: "10px 12px" }}>
+                <div key={s.name} style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 10, padding: "10px 12px" }}>
                   {isEditing ? (
                     <div>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
                         {SECTION_ICON_IDEAS.map((ic) => (
-                          <button key={ic} onClick={() => setEditIcon(ic)} style={{ fontSize: 15, padding: "4px 8px", borderRadius: 7, border: editIcon === ic ? "2px solid #D1453A" : "1px solid #E3E9DE", background: editIcon === ic ? "rgba(193,39,45,0.08)" : "#fff", cursor: "pointer" }}>{ic}</button>
+                          <button key={ic} onClick={() => setEditIcon(ic)} style={{ fontSize: 15, padding: "4px 8px", borderRadius: 7, border: editIcon === ic ? "2px solid #D1453A" : "1px solid #E5D9C3", background: editIcon === ic ? "rgba(193,39,45,0.08)" : "#fff", cursor: "pointer" }}>{ic}</button>
                         ))}
                       </div>
                       <div style={{ display: "flex", gap: 6 }}>
                         <input value={editVal} onChange={(e) => setEditVal(e.target.value)} style={{ ...inp, padding: 7 }} autoFocus />
                         <button onClick={() => { onRename(s.name, editVal, editIcon); setEditingName(null); }} style={{ fontSize: 11, background: "#2E7D32", color: "#fff", border: "none", borderRadius: 6, padding: "6px 12px", cursor: "pointer", fontWeight: 700 }}>Guardar</button>
-                        <button onClick={() => setEditingName(null)} style={{ fontSize: 11, background: "none", border: "1px solid #E3E9DE", borderRadius: 6, padding: "6px 10px", cursor: "pointer" }}>Cancelar</button>
+                        <button onClick={() => setEditingName(null)} style={{ fontSize: 11, background: "none", border: "1px solid #E5D9C3", borderRadius: 6, padding: "6px 10px", cursor: "pointer" }}>Cancelar</button>
                       </div>
                     </div>
                   ) : (
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                       <div>
                         <span style={{ fontSize: 15 }}>{s.icon}</span> <span style={{ fontWeight: 700, fontSize: 13.5 }}>{s.name}</span>
-                        <span style={{ fontSize: 11, color: "#6B7A63", marginLeft: 8 }}>{count} mesa{count !== 1 ? "s" : ""}</span>
+                        <span style={{ fontSize: 11, color: "#5C7A3D", marginLeft: 8 }}>{count} mesa{count !== 1 ? "s" : ""}</span>
                       </div>
                       <div style={{ display: "flex", gap: 6 }}>
-                        <button onClick={() => { setEditingName(s.name); setEditVal(s.name); setEditIcon(s.icon); }} style={{ fontSize: 11, background: "none", border: "1px solid #E3E9DE", borderRadius: 6, padding: "5px 9px", cursor: "pointer", color: "#33442B", fontWeight: 700 }}>✏️ Editar</button>
+                        <button onClick={() => { setEditingName(s.name); setEditVal(s.name); setEditIcon(s.icon); }} style={{ fontSize: 11, background: "none", border: "1px solid #E5D9C3", borderRadius: 6, padding: "5px 9px", cursor: "pointer", color: "#5a4c3a", fontWeight: 700 }}>✏️ Editar</button>
                         {sections.length > 1 && (
                           <button
                             onClick={() => { if (window.confirm(`¿Eliminar la sección "${s.name}"? Las mesas ahí pasarán a otra sección.`)) onDelete(s.name); }}
@@ -2300,15 +2126,13 @@ function SectionManagerModal({ sections, tables, onAdd, onRename, onDelete, onCl
             })}
           </div>
         </div>
-
-        <div style={{ padding: 14, borderTop: "1px solid #E3E9DE", background: "#fff" }}>
-          <button onClick={onClose} style={{ width: "100%", padding: 12, borderRadius: 10, border: "1px solid #E3E9DE", background: "#fff", fontWeight: 700, cursor: "pointer" }}>Cerrar</button>
+        <div style={{ padding: 14, borderTop: "1px solid #E5D9C3", background: "#fff" }}>
+          <button onClick={onClose} style={{ width: "100%", padding: 12, borderRadius: 10, border: "1px solid #E5D9C3", background: "#fff", fontWeight: 700, cursor: "pointer" }}>Cerrar</button>
         </div>
       </div>
     </div>
   );
 }
-
 function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDeleteItem, onAddCategory, onClose }) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
@@ -2323,7 +2147,6 @@ function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDele
   const [newPhotoPreview, setNewPhotoPreview] = useState(null);
   const [uploadingId, setUploadingId] = useState(null);
   const [uploadingNew, setUploadingNew] = useState(false);
-
   async function uploadPhoto(file, keyHint) {
     const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
     const path = `${keyHint}-${Date.now()}.${ext}`;
@@ -2332,7 +2155,6 @@ function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDele
     const { data } = supabase.storage.from("menu-fotos").getPublicUrl(path);
     return data?.publicUrl || null;
   }
-
   async function handleAdd() {
     if (!name.trim() || !price) return;
     let photoUrl = null;
@@ -2357,17 +2179,15 @@ function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDele
     setCat(newCatName.trim());
     setNewCatName(""); setNewCatMode(false);
   }
-
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 70, padding: 16 }}>
-      <div style={{ background: "#F7FAF3", borderRadius: 18, width: "100%", maxWidth: 640, maxHeight: "90vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" }}>
-        <div style={{ background: "linear-gradient(135deg, #000000, #3d2f22)", color: "#F7FAF3", padding: "18px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <div style={{ background: "#FFF8ED", borderRadius: 18, width: "100%", maxWidth: 640, maxHeight: "90vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" }}>
+        <div style={{ background: "linear-gradient(135deg, #000000, #3d2f22)", color: "#FFF8ED", padding: "18px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>🍔 Gestionar menú</h3>
-          <button onClick={onClose} style={{ background: "rgba(18,161,0,0.15)", border: "none", borderRadius: 8, color: "#F7FAF3", cursor: "pointer", padding: 6 }}><X size={20} /></button>
+          <button onClick={onClose} style={{ background: "rgba(18,161,0,0.15)", border: "none", borderRadius: 8, color: "#FFF8ED", cursor: "pointer", padding: 6 }}><X size={20} /></button>
         </div>
-
         <div style={{ padding: 18, overflow: "auto" }}>
-          <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 14, padding: 16, marginBottom: 18 }}>
+          <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 14, padding: 16, marginBottom: 18 }}>
             <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 10 }}>➕ Agregar platillo nuevo</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
               <input placeholder="Nombre del platillo" value={name} onChange={(e) => setName(e.target.value)} style={{ ...inp, maxWidth: 200 }} />
@@ -2375,12 +2195,12 @@ function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDele
               <input placeholder="Precio alterno (opcional)" type="number" value={price12} onChange={(e) => setPrice12(e.target.value)} style={{ ...inp, maxWidth: 160 }} />
             </div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8 }}>
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 700, color: "#33442B", border: "1px dashed #D1453A", borderRadius: 8, padding: "8px 12px", cursor: "pointer" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, fontWeight: 700, color: "#5a4c3a", border: "1px dashed #D1453A", borderRadius: 8, padding: "8px 12px", cursor: "pointer" }}>
                 📷 {newPhotoFile ? "Cambiar foto" : "Subir foto para Menú TV"}
                 <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) { setNewPhotoFile(f); setNewPhotoPreview(URL.createObjectURL(f)); } }} />
               </label>
-              {newPhotoPreview && <img src={newPhotoPreview} alt="" style={{ width: 40, height: 40, objectFit: "cover", borderRadius: 8, border: "1px solid #E3E9DE" }} />}
-              {uploadingNew && <span style={{ fontSize: 11, color: "#6B7A63" }}>Subiendo...</span>}
+              {newPhotoPreview && <img src={newPhotoPreview} alt="" style={{ width: 40, height: 40, objectFit: "cover", borderRadius: 8, border: "1px solid #E5D9C3" }} />}
+              {uploadingNew && <span style={{ fontSize: 11, color: "#8a7a63" }}>Subiendo...</span>}
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               {!newCatMode ? (
@@ -2402,23 +2222,22 @@ function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDele
                   <button onClick={handleAddCat} disabled={!newCatName.trim()} style={{ padding: "0 16px", height: 38, border: "none", borderRadius: 8, background: "#000000", color: "#12A100", fontWeight: 800, cursor: "pointer", opacity: newCatName.trim() ? 1 : 0.5 }}>
                     Crear categoría
                   </button>
-                  <button onClick={() => setNewCatMode(false)} style={{ padding: "0 12px", height: 38, border: "1px solid #E3E9DE", borderRadius: 8, background: "#fff", cursor: "pointer" }}>
+                  <button onClick={() => setNewCatMode(false)} style={{ padding: "0 12px", height: 38, border: "1px solid #E5D9C3", borderRadius: 8, background: "#fff", cursor: "pointer" }}>
                     Cancelar
                   </button>
                 </>
               )}
             </div>
           </div>
-
           {menuCats.map((c) => {
             const items = menuItems.filter((m) => m.cat === c.name);
             if (!items.length) return null;
             return (
               <div key={c.name} style={{ marginBottom: 18 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: "#33442B", marginBottom: 8, letterSpacing: 0.3 }}>{c.icon} {c.name.toUpperCase()}</div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: "#5a4c3a", marginBottom: 8, letterSpacing: 0.3 }}>{c.icon} {c.name.toUpperCase()}</div>
                 <div style={{ display: "grid", gap: 6 }}>
                   {items.map((m) => (
-                    <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 10, background: "#fff", border: "1px solid #ECF0E7", borderRadius: 10, padding: "8px 12px", opacity: m.active === false ? 0.5 : 1 }}>
+                    <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 10, background: "#fff", border: "1px solid #F0E8D8", borderRadius: 10, padding: "8px 12px", opacity: m.active === false ? 0.5 : 1 }}>
                       {m.photoUrl ? (
                         <img src={m.photoUrl} alt="" style={{ width: 32, height: 32, objectFit: "cover", borderRadius: 6, flexShrink: 0 }} />
                       ) : (
@@ -2429,7 +2248,7 @@ function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDele
                       )}
                       <span style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{m.name}{m.price12 ? ` (x12: ${money(m.price12)})` : ""}</span>
                       {m.photoUrl && (
-                        <label title="Cambiar foto" style={{ fontSize: 11, color: "#6B7A63", cursor: "pointer", textDecoration: "underline" }}>
+                        <label title="Cambiar foto" style={{ fontSize: 11, color: "#8a7a63", cursor: "pointer", textDecoration: "underline" }}>
                           {uploadingId === m.id ? "…" : "cambiar foto"}
                           <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => handlePhotoChange(m, e.target.files?.[0])} />
                         </label>
@@ -2442,10 +2261,10 @@ function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDele
                       ) : (
                         <span onClick={() => { setEditingId(m.id); setEditPrice(String(m.price)); }} style={{ fontSize: 13, fontWeight: 800, color: "#D1453A", cursor: "pointer" }} title="Click para editar precio">{money(m.price)} ✏️</span>
                       )}
-                      <button onClick={() => onUpdateItem(m.id, { active: m.active === false ? true : false })} title={m.active === false ? "Activar" : "Desactivar"} style={{ background: "none", border: "1px solid #E3E9DE", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#6B7A63" }}>
+                      <button onClick={() => onUpdateItem(m.id, { active: m.active === false ? true : false })} title={m.active === false ? "Activar" : "Desactivar"} style={{ background: "none", border: "1px solid #E5D9C3", borderRadius: 6, padding: "4px 8px", cursor: "pointer", fontSize: 11, color: "#8a7a63" }}>
                         {m.active === false ? "Activar" : "Ocultar"}
                       </button>
-                      <button onClick={() => { if (window.confirm(`¿Eliminar "${m.name}" del menú?`)) onDeleteItem(m.id); }} style={{ background: "none", border: "none", color: "#6B7A63", cursor: "pointer" }}><X size={16} /></button>
+                      <button onClick={() => { if (window.confirm(`¿Eliminar "${m.name}" del menú?`)) onDeleteItem(m.id); }} style={{ background: "none", border: "none", color: "#8a7a63", cursor: "pointer" }}><X size={16} /></button>
                     </div>
                   ))}
                 </div>
@@ -2453,36 +2272,31 @@ function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDele
             );
           })}
         </div>
-
-        <div style={{ padding: 14, borderTop: "1px solid #E3E9DE", background: "#fff" }}>
-          <button onClick={onClose} style={{ width: "100%", padding: 12, borderRadius: 10, border: "1px solid #E3E9DE", background: "#fff", fontWeight: 700, cursor: "pointer" }}>Cerrar</button>
+        <div style={{ padding: 14, borderTop: "1px solid #E5D9C3", background: "#fff" }}>
+          <button onClick={onClose} style={{ width: "100%", padding: 12, borderRadius: 10, border: "1px solid #E5D9C3", background: "#fff", fontWeight: 700, cursor: "pointer" }}>Cerrar</button>
         </div>
       </div>
     </div>
   );
 }
-
 function TvMenuManagerModal({ menuItems, menuCats, tvShowPromos, onUpdateCategory, onUpdateItem, onSetShowPromos, onClose }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 75, padding: 16 }}>
-      <div style={{ background: "#F7FAF3", borderRadius: 18, width: "100%", maxWidth: 640, maxHeight: "90vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" }}>
-        <div style={{ background: "linear-gradient(135deg, #000000, #3d2f22)", color: "#F7FAF3", padding: "18px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+      <div style={{ background: "#FFF8ED", borderRadius: 18, width: "100%", maxWidth: 640, maxHeight: "90vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" }}>
+        <div style={{ background: "linear-gradient(135deg, #000000, #3d2f22)", color: "#FFF8ED", padding: "18px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>📺 Editar Menú TV</h3>
-          <button onClick={onClose} style={{ background: "rgba(18,161,0,0.15)", border: "none", borderRadius: 8, color: "#F7FAF3", cursor: "pointer", padding: 6 }}><X size={20} /></button>
+          <button onClick={onClose} style={{ background: "rgba(18,161,0,0.15)", border: "none", borderRadius: 8, color: "#FFF8ED", cursor: "pointer", padding: 6 }}><X size={20} /></button>
         </div>
-
         <div style={{ padding: 18, overflow: "auto" }}>
-          <div style={{ fontSize: 12.5, color: "#6B7A63", marginBottom: 16 }}>
+          <div style={{ fontSize: 12.5, color: "#8a7a63", marginBottom: 16 }}>
             Por cada categoría elegí cómo aparece en el Menú TV: solo como lista de precios, solo como video con fotos, ambas cosas, o que no aparezca.
           </div>
-
-          <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 12, padding: "12px 16px", marginBottom: 18, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 12, padding: "12px 16px", marginBottom: 18, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <span style={{ fontWeight: 700, fontSize: 13.5 }}>🏷️ Mostrar diapositiva de promociones</span>
             <label style={{ display: "flex", alignItems: "center", cursor: "pointer" }}>
               <input type="checkbox" checked={tvShowPromos !== false} onChange={(e) => onSetShowPromos(e.target.checked)} style={{ width: 18, height: 18 }} />
             </label>
           </div>
-
           {menuCats.map((c) => {
             const items = menuItems.filter((m) => m.cat === c.name);
             if (!items.length) return null;
@@ -2496,7 +2310,7 @@ function TvMenuManagerModal({ menuItems, menuCats, tvShowPromos, onUpdateCategor
             ];
             return (
               <div key={c.name} style={{ marginBottom: 18, opacity: mode === "oculta" ? 0.55 : 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: "#33442B", letterSpacing: 0.3, marginBottom: 8 }}>{c.icon} {c.name.toUpperCase()}</div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: "#5a4c3a", letterSpacing: 0.3, marginBottom: 8 }}>{c.icon} {c.name.toUpperCase()}</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
                   {modeOptions.map((opt) => (
                     <button
@@ -2506,9 +2320,9 @@ function TvMenuManagerModal({ menuItems, menuCats, tvShowPromos, onUpdateCategor
                       title={opt.disabled ? "Esta categoría no tiene platillos con foto todavía" : ""}
                       style={{
                         padding: "7px 12px", borderRadius: 10, cursor: opt.disabled ? "not-allowed" : "pointer", fontSize: 11.5, fontWeight: 800,
-                        border: mode === opt.id ? "2px solid #D1453A" : "1px solid #E3E9DE",
+                        border: mode === opt.id ? "2px solid #D1453A" : "1px solid #E5D9C3",
                         background: mode === opt.id ? "rgba(193,39,45,0.08)" : "#fff",
-                        color: mode === opt.id ? "#D1453A" : opt.disabled ? "#6B7A63" : "#33442B",
+                        color: mode === opt.id ? "#D1453A" : opt.disabled ? "#5C7A3D" : "#5a4c3a",
                         opacity: opt.disabled ? 0.6 : 1,
                       }}
                     >
@@ -2519,20 +2333,20 @@ function TvMenuManagerModal({ menuItems, menuCats, tvShowPromos, onUpdateCategor
                 {mode !== "oculta" && (
                   <div style={{ display: "grid", gap: 6 }}>
                     {items.map((m) => (
-                      <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 10, background: "#fff", border: "1px solid #ECF0E7", borderRadius: 10, padding: "8px 12px" }}>
+                      <div key={m.id} style={{ display: "flex", alignItems: "center", gap: 10, background: "#fff", border: "1px solid #F0E8D8", borderRadius: 10, padding: "8px 12px" }}>
                         {m.photoUrl ? (
                           <img src={m.photoUrl} alt="" style={{ width: 30, height: 30, objectFit: "cover", borderRadius: 6, flexShrink: 0 }} />
                         ) : (
-                          <div style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 6, background: "#ECF0E7" }} />
+                          <div style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 6, background: "#F0E8D8" }} />
                         )}
                         <span style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{m.name}</span>
                         {m.photoUrl && mode !== "lista" ? (
-                          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: m.tvSpotlightHidden ? "#6B7A63" : "#2E7D32", cursor: "pointer" }}>
+                          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, color: m.tvSpotlightHidden ? "#8a7a63" : "#2E7D32", cursor: "pointer" }}>
                             {m.tvSpotlightHidden ? "Video oculto" : "Video activo"}
                             <input type="checkbox" checked={m.tvSpotlightHidden !== true} onChange={(e) => onUpdateItem(m.id, { tvSpotlightHidden: !e.target.checked })} style={{ width: 15, height: 15 }} />
                           </label>
                         ) : !m.photoUrl ? (
-                          <span style={{ fontSize: 10.5, color: "#6B7A63" }}>sin foto</span>
+                          <span style={{ fontSize: 10.5, color: "#5C7A3D" }}>sin foto</span>
                         ) : null}
                       </div>
                     ))}
@@ -2542,9 +2356,8 @@ function TvMenuManagerModal({ menuItems, menuCats, tvShowPromos, onUpdateCategor
             );
           })}
         </div>
-
-        <div style={{ padding: 14, borderTop: "1px solid #E3E9DE", background: "#fff" }}>
-          <button onClick={onClose} style={{ width: "100%", padding: 12, borderRadius: 10, border: "1px solid #E3E9DE", background: "#fff", fontWeight: 700, cursor: "pointer" }}>Cerrar</button>
+        <div style={{ padding: 14, borderTop: "1px solid #E5D9C3", background: "#fff" }}>
+          <button onClick={onClose} style={{ width: "100%", padding: 12, borderRadius: 10, border: "1px solid #E5D9C3", background: "#fff", fontWeight: 700, cursor: "pointer" }}>Cerrar</button>
         </div>
       </div>
     </div>
@@ -2554,12 +2367,11 @@ function StockBar({ stock, minStock }) {
   const low = minStock > 0 && stock <= minStock;
   const pct = minStock > 0 ? Math.min(100, Math.round((stock / (minStock * 2 || 1)) * 100)) : 100;
   return (
-    <div style={{ background: "#ECF0E7", borderRadius: 6, height: 8, overflow: "hidden", marginTop: 4 }}>
+    <div style={{ background: "#F0E8D8", borderRadius: 6, height: 8, overflow: "hidden", marginTop: 4 }}>
       <div style={{ width: `${pct}%`, height: "100%", background: low ? "linear-gradient(90deg, #E53935, #D1453A)" : "linear-gradient(90deg, #26A65B, #158A4A)", borderRadius: 6 }} />
     </div>
   );
 }
-
 function StockAdjustForm({ item, onAdjust }) {
   const [mode, setMode] = useState(null); // "compra" | "consumo" | "merma" | "ajuste_mas" | "ajuste_menos"
   const [qty, setQty] = useState("");
@@ -2569,16 +2381,13 @@ function StockAdjustForm({ item, onAdjust }) {
     const tz = d.getTimezoneOffset() * 60000;
     return new Date(d - tz).toISOString().slice(0, 10);
   });
-
   const requiresNote = mode === "merma" || mode === "ajuste_mas" || mode === "ajuste_menos";
   const canConfirm = qty && Number(qty) > 0 && (!requiresNote || note.trim());
-
   function confirm() {
     if (!canConfirm) return;
     onAdjust(item.id, Number(qty), mode, note.trim(), date);
     setQty(""); setNote(""); setMode(null);
   }
-
   const buttons = [
     { id: "compra", label: "Compra", sub: "Entrada de mercadería" },
     { id: "consumo", label: "Consumo", sub: "Uso manual / cocina" },
@@ -2586,10 +2395,9 @@ function StockAdjustForm({ item, onAdjust }) {
     { id: "ajuste_mas", label: "Ajuste +", sub: "Conteo físico" },
     { id: "ajuste_menos", label: "Ajuste −", sub: "Conteo físico" },
   ];
-
   return (
-    <div style={{ marginTop: 10, background: "#F7FAF3", border: "1px solid #ECF0E7", borderRadius: 10, padding: 10 }}>
-      <div style={{ fontSize: 10.5, fontWeight: 800, color: "#6B7A63", letterSpacing: 0.6, marginBottom: 8 }}>REGISTRAR MOVIMIENTO</div>
+    <div style={{ marginTop: 10, background: "#FBF6EC", border: "1px solid #F0E8D8", borderRadius: 10, padding: 10 }}>
+      <div style={{ fontSize: 10.5, fontWeight: 800, color: "#8a7a63", letterSpacing: 0.6, marginBottom: 8 }}>REGISTRAR MOVIMIENTO</div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: mode ? 10 : 0 }}>
         {buttons.map((b) => {
           const mt = MOVEMENT_TYPES[b.id];
@@ -2600,17 +2408,16 @@ function StockAdjustForm({ item, onAdjust }) {
               onClick={() => setMode(active ? null : b.id)}
               style={{
                 display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1, padding: "6px 11px", borderRadius: 9, cursor: "pointer",
-                border: active ? `2px solid ${mt.color}` : "1px solid #E3E9DE",
+                border: active ? `2px solid ${mt.color}` : "1px solid #E5D9C3",
                 background: active ? mt.bg : "#fff",
               }}
             >
               <span style={{ fontSize: 11.5, fontWeight: 800, color: mt.color }}>{mt.icon} {b.label}</span>
-              <span style={{ fontSize: 9.5, color: "#6B7A63" }}>{b.sub}</span>
+              <span style={{ fontSize: 9.5, color: "#5C7A3D" }}>{b.sub}</span>
             </button>
           );
         })}
       </div>
-
       {mode && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
           <input type="number" placeholder={`Cantidad (${item.unit})`} value={qty} onChange={(e) => setQty(e.target.value)} style={{ ...inp, maxWidth: 130, padding: 7 }} autoFocus />
@@ -2631,7 +2438,7 @@ function StockAdjustForm({ item, onAdjust }) {
           >
             Confirmar {MOVEMENT_TYPES[mode].dir > 0 ? "(+)" : "(−)"}{qty ? ` ${qty} ${item.unit}` : ""}
           </button>
-          <button onClick={() => { setMode(null); setQty(""); setNote(""); }} style={{ fontSize: 12, background: "none", border: "1px solid #E3E9DE", borderRadius: 6, padding: "7px 12px", cursor: "pointer", color: "#6B7A63" }}>
+          <button onClick={() => { setMode(null); setQty(""); setNote(""); }} style={{ fontSize: 12, background: "none", border: "1px solid #E5D9C3", borderRadius: 6, padding: "7px 12px", cursor: "pointer", color: "#8a7a63" }}>
             Cancelar
           </button>
         </div>
@@ -2639,7 +2446,6 @@ function StockAdjustForm({ item, onAdjust }) {
     </div>
   );
 }
-
 function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, onDelete, onAdjust, onSetRecipe }) {
   const [name, setName] = useState("");
   const [unit, setUnit] = useState(INVENTORY_UNITS[0]);
@@ -2655,7 +2461,6 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
   const [catFilter, setCatFilter] = useState("all");
   const [editCostId, setEditCostId] = useState(null);
   const [editCostVal, setEditCostVal] = useState("");
-
   const lowStock = inventory.filter((i) => i.minStock > 0 && i.stock <= i.minStock);
   const totalValue = inventory.reduce((sum, i) => sum + (Number(i.unitCost) || 0) * (i.stock || 0), 0);
   const todayStr = new Date().toDateString();
@@ -2667,40 +2472,36 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
     .filter((cat) => catFilter === "all" || cat === catFilter)
     .map((cat) => ({ cat, items: visibleInventory.filter((i) => (i.category || "Otros") === cat) }))
     .filter((g) => g.items.length > 0);
-
   const filteredLog = inventoryLog
     .filter((l) => logFilterType === "all" || l.type === logFilterType)
     .filter((l) => logFilterItem === "all" || l.itemId === logFilterItem)
     .slice()
     .reverse();
-
   return (
     <div>
       <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 4 }}>📦 Inventario de insumos</h2>
-      <p style={{ fontSize: 12, color: "#6B7A63", marginTop: 0, marginBottom: 16 }}>
+      <p style={{ fontSize: 12, color: "#8a7a63", marginTop: 0, marginBottom: 16 }}>
         Control detallado de insumos: costo, categoría, movimientos y mermas. Ligalos a los platillos para que el stock se descuente solo con cada venta.
       </p>
-
       {/* Resumen ejecutivo */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 18 }}>
-        <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 12, padding: 14, borderLeft: "4px solid #000000" }}>
-          <div style={{ fontSize: 10.5, color: "#6B7A63", fontWeight: 700, letterSpacing: 0.4 }}>INSUMOS REGISTRADOS</div>
+        <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 12, padding: 14, borderLeft: "4px solid #000000" }}>
+          <div style={{ fontSize: 10.5, color: "#8a7a63", fontWeight: 700, letterSpacing: 0.4 }}>INSUMOS REGISTRADOS</div>
           <div style={{ fontSize: 22, fontWeight: 800 }}>{inventory.length}</div>
         </div>
-        <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 12, padding: 14, borderLeft: "4px solid #2E7D32" }}>
-          <div style={{ fontSize: 10.5, color: "#6B7A63", fontWeight: 700, letterSpacing: 0.4 }}>VALOR TOTAL EN STOCK</div>
+        <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 12, padding: 14, borderLeft: "4px solid #2E7D32" }}>
+          <div style={{ fontSize: 10.5, color: "#8a7a63", fontWeight: 700, letterSpacing: 0.4 }}>VALOR TOTAL EN STOCK</div>
           <div style={{ fontSize: 22, fontWeight: 800, color: "#2E7D32" }}>{money(totalValue)}</div>
         </div>
-        <div style={{ background: "#fff", border: `1px solid ${lowStock.length ? "#E8862E" : "#E3E9DE"}`, borderRadius: 12, padding: 14, borderLeft: `4px solid ${lowStock.length ? "#E8862E" : "#6B7A63"}` }}>
-          <div style={{ fontSize: 10.5, color: "#6B7A63", fontWeight: 700, letterSpacing: 0.4 }}>STOCK BAJO</div>
+        <div style={{ background: "#fff", border: `1px solid ${lowStock.length ? "#E8862E" : "#E5D9C3"}`, borderRadius: 12, padding: 14, borderLeft: `4px solid ${lowStock.length ? "#E8862E" : "#5C7A3D"}` }}>
+          <div style={{ fontSize: 10.5, color: "#8a7a63", fontWeight: 700, letterSpacing: 0.4 }}>STOCK BAJO</div>
           <div style={{ fontSize: 22, fontWeight: 800, color: lowStock.length ? "#E8862E" : "#000000" }}>{lowStock.length}</div>
         </div>
-        <div style={{ background: "#fff", border: `1px solid ${mermaToday > 0 ? "#D1453A" : "#E3E9DE"}`, borderRadius: 12, padding: 14, borderLeft: `4px solid ${mermaToday > 0 ? "#D1453A" : "#6B7A63"}` }}>
-          <div style={{ fontSize: 10.5, color: "#6B7A63", fontWeight: 700, letterSpacing: 0.4 }}>MERMA DE HOY</div>
+        <div style={{ background: "#fff", border: `1px solid ${mermaToday > 0 ? "#D1453A" : "#E5D9C3"}`, borderRadius: 12, padding: 14, borderLeft: `4px solid ${mermaToday > 0 ? "#D1453A" : "#5C7A3D"}` }}>
+          <div style={{ fontSize: 10.5, color: "#8a7a63", fontWeight: 700, letterSpacing: 0.4 }}>MERMA DE HOY</div>
           <div style={{ fontSize: 22, fontWeight: 800, color: mermaToday > 0 ? "#D1453A" : "#000000" }}>{mermaToday > 0 ? mermaToday.toFixed(1) : "0"}</div>
         </div>
       </div>
-
       {lowStock.length > 0 && (
         <div style={{ background: "linear-gradient(135deg, #D1453A, #E8862E)", borderRadius: 14, padding: 16, marginBottom: 20, color: "#fff", boxShadow: "0 6px 18px rgba(193,39,45,0.3)" }}>
           <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 8 }}>⚠️ Stock bajo — hay que comprar pronto</div>
@@ -2713,8 +2514,7 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
           </div>
         </div>
       )}
-
-      <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 14, padding: 16, marginBottom: 20 }}>
+      <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 14, padding: 16, marginBottom: 20 }}>
         <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 10 }}>➕ Agregar insumo nuevo</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
           <input placeholder="Nombre (ej: Pechuga de pollo)" value={name} onChange={(e) => setName(e.target.value)} style={{ ...inp, maxWidth: 220 }} />
@@ -2742,20 +2542,18 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
           Agregar insumo
         </button>
       </div>
-
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexWrap: "wrap", gap: 8 }}>
-        <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#6B7A63", margin: 0 }}>Insumos ({visibleInventory.length})</h3>
+        <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#8a7a63", margin: 0 }}>Insumos ({visibleInventory.length})</h3>
         <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} style={{ ...inp, maxWidth: 190, padding: 7, fontSize: 12 }}>
           <option value="all">Todas las categorías</option>
           {catsPresent.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </div>
-      {inventory.length === 0 && <p style={{ color: "#6B7A63" }}>Todavía no agregás ningún insumo.</p>}
-
+      {inventory.length === 0 && <p style={{ color: "#8a7a63" }}>Todavía no agregás ningún insumo.</p>}
       {grouped.map((g) => (
         <div key={g.cat} style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 12, fontWeight: 800, color: "#33442B", letterSpacing: 0.5, marginBottom: 8, textTransform: "uppercase" }}>
-            {g.cat} <span style={{ color: "#6B7A63", fontWeight: 600 }}>({g.items.length})</span>
+          <div style={{ fontSize: 12, fontWeight: 800, color: "#5a4c3a", letterSpacing: 0.5, marginBottom: 8, textTransform: "uppercase" }}>
+            {g.cat} <span style={{ color: "#5C7A3D", fontWeight: 600 }}>({g.items.length})</span>
           </div>
           <div style={{ display: "grid", gap: 10 }}>
             {g.items.map((item) => {
@@ -2765,14 +2563,14 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
               const itemMoves = inventoryLog.filter((l) => l.itemId === item.id);
               const lastMove = itemMoves.length ? itemMoves[itemMoves.length - 1] : null;
               return (
-                <div key={item.id} style={{ background: "#fff", border: low ? "2px solid #E8862E" : "1px solid #E3E9DE", borderRadius: 14, padding: 14 }}>
+                <div key={item.id} style={{ background: "#fff", border: low ? "2px solid #E8862E" : "1px solid #E5D9C3", borderRadius: 14, padding: 14 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 8 }}>
                     <div style={{ flex: 1, minWidth: 180 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <div style={{ fontWeight: 800, fontSize: 14 }}>{item.name}</div>
-                        {item.supplier && <span style={{ fontSize: 10, background: "#ECF0E7", color: "#33442B", borderRadius: 8, padding: "2px 8px", fontWeight: 700 }}>🚚 {item.supplier}</span>}
+                        {item.supplier && <span style={{ fontSize: 10, background: "#F0E8D8", color: "#5a4c3a", borderRadius: 8, padding: "2px 8px", fontWeight: 700 }}>🚚 {item.supplier}</span>}
                       </div>
-                      <div style={{ fontSize: 11, color: "#6B7A63", marginTop: 2 }}>
+                      <div style={{ fontSize: 11, color: "#8a7a63", marginTop: 2 }}>
                         Mínimo: {item.minStock} {item.unit}{linkedItems.length > 0 ? ` · ligado a ${linkedItems.length} platillo${linkedItems.length !== 1 ? "s" : ""}` : ""}
                         {lastMove && <> · último movimiento: {MOVEMENT_TYPES[lastMove.type]?.short || lastMove.type} el {new Date(lastMove.time).toLocaleDateString("es-NI")}</>}
                       </div>
@@ -2781,7 +2579,7 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
                     <div style={{ textAlign: "right" }}>
                       <div style={{ fontWeight: 800, fontSize: 18, color: low ? "#D1453A" : "#000000" }}>{item.stock} {item.unit}</div>
                       {low && <div style={{ fontSize: 10, color: "#D1453A", fontWeight: 700 }}>⚠️ Stock bajo</div>}
-                      <div style={{ fontSize: 11, color: "#6B7A63", marginTop: 3 }}>
+                      <div style={{ fontSize: 11, color: "#8a7a63", marginTop: 3 }}>
                         {editCostId === item.id ? (
                           <span style={{ display: "flex", alignItems: "center", gap: 4, justifyContent: "flex-end" }}>
                             <input type="number" value={editCostVal} onChange={(e) => setEditCostVal(e.target.value)} style={{ ...inp, maxWidth: 80, padding: 4, fontSize: 11 }} autoFocus />
@@ -2793,12 +2591,12 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 12, fontWeight: 800, color: "#33442B", marginTop: 2 }}>valor: {money(itemValue)}</div>
+                      <div style={{ fontSize: 12, fontWeight: 800, color: "#5a4c3a", marginTop: 2 }}>valor: {money(itemValue)}</div>
                     </div>
                   </div>
                   <StockAdjustForm item={item} onAdjust={onAdjust} />
                   <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                    <button onClick={() => setRecipeFor(recipeFor === item.id ? null : item.id)} style={{ fontSize: 11, background: "none", border: "1px solid #E3E9DE", borderRadius: 6, padding: "5px 10px", cursor: "pointer", color: "#33442B", fontWeight: 700 }}>
+                    <button onClick={() => setRecipeFor(recipeFor === item.id ? null : item.id)} style={{ fontSize: 11, background: "none", border: "1px solid #E5D9C3", borderRadius: 6, padding: "5px 10px", cursor: "pointer", color: "#5a4c3a", fontWeight: 700 }}>
                       🔗 Ligar a platillos
                     </button>
                     <button onClick={() => { if (window.confirm(`¿Eliminar "${item.name}" del inventario?`)) onDelete(item.id); }} style={{ fontSize: 11, background: "none", border: "1px solid #D1453A", borderRadius: 6, padding: "5px 10px", cursor: "pointer", color: "#D1453A", fontWeight: 700 }}>
@@ -2807,7 +2605,7 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
                   </div>
                   {recipeFor === item.id && (
                     <div style={{ marginTop: 10 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: "#6B7A63", marginBottom: 6 }}>Platillos que usan este insumo:</div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: "#8a7a63", marginBottom: 6 }}>Platillos que usan este insumo:</div>
                       {menuItems.map((m) => {
                         const line = (m.recipe || []).find((r) => r.invId === item.id);
                         return (
@@ -2822,10 +2620,9 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
           </div>
         </div>
       ))}
-
       {inventoryLog.length > 0 && (
         <div style={{ marginTop: 24 }}>
-          <button onClick={() => setShowLog((s) => !s)} style={{ fontSize: 12, background: "none", border: "1px solid #E3E9DE", borderRadius: 8, padding: "8px 14px", cursor: "pointer", color: "#6B7A63", fontWeight: 700 }}>
+          <button onClick={() => setShowLog((s) => !s)} style={{ fontSize: 12, background: "none", border: "1px solid #E5D9C3", borderRadius: 8, padding: "8px 14px", cursor: "pointer", color: "#8a7a63", fontWeight: 700 }}>
             📜 {showLog ? "Ocultar" : "Ver"} historial de movimientos ({inventoryLog.length})
           </button>
           {showLog && (
@@ -2842,23 +2639,23 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
                   {inventory.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
                 </select>
               </div>
-              <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 12, overflow: "hidden" }}>
-                <div style={{ display: "grid", gridTemplateColumns: "100px 1fr 110px 90px 1fr", gap: 8, padding: "8px 14px", background: "#F0F4EB", fontSize: 10.5, fontWeight: 800, color: "#6B7A63", letterSpacing: 0.4 }}>
+              <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 12, overflow: "hidden" }}>
+                <div style={{ display: "grid", gridTemplateColumns: "100px 1fr 110px 90px 1fr", gap: 8, padding: "8px 14px", background: "#F5EEE0", fontSize: 10.5, fontWeight: 800, color: "#8a7a63", letterSpacing: 0.4 }}>
                   <span>FECHA</span><span>INSUMO</span><span>TIPO</span><span style={{ textAlign: "right" }}>CANTIDAD</span><span>MOTIVO / NOTA</span>
                 </div>
                 <div style={{ maxHeight: 340, overflowY: "auto" }}>
-                  {filteredLog.length === 0 && <div style={{ padding: 16, fontSize: 12, color: "#6B7A63", textAlign: "center" }}>No hay movimientos con este filtro.</div>}
+                  {filteredLog.length === 0 && <div style={{ padding: 16, fontSize: 12, color: "#8a7a63", textAlign: "center" }}>No hay movimientos con este filtro.</div>}
                   {filteredLog.map((l) => {
-                    const mt = MOVEMENT_TYPES[l.type] || { label: l.type, icon: "•", color: "#6B7A63", bg: "#F0F4EB", dir: 1 };
+                    const mt = MOVEMENT_TYPES[l.type] || { label: l.type, icon: "•", color: "#8a7a63", bg: "#F5EEE0", dir: 1 };
                     return (
-                      <div key={l.id} style={{ display: "grid", gridTemplateColumns: "100px 1fr 110px 90px 1fr", gap: 8, padding: "9px 14px", borderTop: "1px solid #F0F4EB", fontSize: 12, alignItems: "center" }}>
-                        <span style={{ color: "#6B7A63" }}>{new Date(l.time).toLocaleDateString("es-NI")}</span>
+                      <div key={l.id} style={{ display: "grid", gridTemplateColumns: "100px 1fr 110px 90px 1fr", gap: 8, padding: "9px 14px", borderTop: "1px solid #F5EEE0", fontSize: 12, alignItems: "center" }}>
+                        <span style={{ color: "#8a7a63" }}>{new Date(l.time).toLocaleDateString("es-NI")}</span>
                         <span style={{ fontWeight: 700 }}>{l.itemName}</span>
                         <span style={{ display: "inline-block", background: mt.bg, color: mt.color, borderRadius: 8, padding: "2px 8px", fontWeight: 800, fontSize: 10.5, width: "fit-content" }}>
                           {mt.icon} {mt.short || mt.label}
                         </span>
                         <span style={{ textAlign: "right", fontWeight: 800, color: mt.color }}>{mt.dir > 0 ? "+" : "−"}{l.qty}</span>
-                        <span style={{ color: "#6B7A63" }}>{l.note || "—"}</span>
+                        <span style={{ color: "#8a7a63" }}>{l.note || "—"}</span>
                       </div>
                     );
                   })}
@@ -2871,7 +2668,6 @@ function InventoryView({ inventory, inventoryLog, menuItems, onAdd, onUpdate, on
     </div>
   );
 }
-
 function MenuRecipeLine({ menuItem, inventoryItem, qty, onSetRecipe }) {
   const [val, setVal] = useState(qty);
   const linked = qty !== "";
@@ -2900,7 +2696,6 @@ function MenuRecipeLine({ menuItem, inventoryItem, qty, onSetRecipe }) {
     </div>
   );
 }
-
 function WingOptionsModal({ item, onConfirm, onClose }) {
   const needsQty = !!item.price12;
   const [qty, setQty] = useState(6);
@@ -2912,11 +2707,10 @@ function WingOptionsModal({ item, onConfirm, onClose }) {
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 16 }}>
       <div style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 360, padding: 20 }}>
         <h3 style={{ marginTop: 0, marginBottom: 4 }}>🍗 {item.name}</h3>
-        <p style={{ fontSize: 12, color: "#6B7A63", marginTop: 0 }}>Elige {needsQty ? "cantidad, salsa y presentación" : "la salsa y cómo las quieren"}</p>
-
+        <p style={{ fontSize: 12, color: "#8a7a63", marginTop: 0 }}>Elige {needsQty ? "cantidad, salsa y presentación" : "la salsa y cómo las quieren"}</p>
         {needsQty && (
           <>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "#33442B", marginBottom: 6 }}>Cantidad</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "#5a4c3a", marginBottom: 6 }}>Cantidad</div>
             <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
               {[6, 12].map((q) => (
                 <button
@@ -2924,8 +2718,8 @@ function WingOptionsModal({ item, onConfirm, onClose }) {
                   onClick={() => setQty(q)}
                   style={{
                     flex: 1, padding: 10, borderRadius: 8, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 13,
-                    background: qty === q ? "linear-gradient(135deg, #16B800, #0B8A00)" : "#EDF2E8",
-                    color: qty === q ? "#fff" : "#33442B",
+                    background: qty === q ? "linear-gradient(135deg, #D1453A, #E8862E)" : "#F3ECE0",
+                    color: qty === q ? "#fff" : "#5a4c3a",
                   }}
                 >
                   {q} pzas · {money(q === 12 ? item.price12 : item.price)}
@@ -2934,8 +2728,7 @@ function WingOptionsModal({ item, onConfirm, onClose }) {
             </div>
           </>
         )}
-
-        <div style={{ fontSize: 12, fontWeight: 700, color: "#33442B", marginBottom: 6 }}>Salsa</div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "#5a4c3a", marginBottom: 6 }}>Salsa</div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 16 }}>
           {WING_SAUCES.map((s) => (
             <button
@@ -2943,16 +2736,15 @@ function WingOptionsModal({ item, onConfirm, onClose }) {
               onClick={() => setSauce(s)}
               style={{
                 padding: 10, borderRadius: 8, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 13,
-                background: sauce.id === s.id ? "linear-gradient(135deg, #16B800, #0B8A00)" : "#EDF2E8",
-                color: sauce.id === s.id ? "#fff" : "#33442B",
+                background: sauce.id === s.id ? "linear-gradient(135deg, #D1453A, #E8862E)" : "#F3ECE0",
+                color: sauce.id === s.id ? "#fff" : "#5a4c3a",
               }}
             >
               {s.label}
             </button>
           ))}
         </div>
-
-        <div style={{ fontSize: 12, fontWeight: 700, color: "#33442B", marginBottom: 6 }}>Presentación</div>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "#5a4c3a", marginBottom: 6 }}>Presentación</div>
         <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
           {["Bañadas", "Salsa aparte"].map((p) => (
             <button
@@ -2960,17 +2752,16 @@ function WingOptionsModal({ item, onConfirm, onClose }) {
               onClick={() => setPres(p)}
               style={{
                 flex: 1, padding: 10, borderRadius: 8, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 13,
-                background: pres === p ? "linear-gradient(135deg, #16B800, #0B8A00)" : "#EDF2E8",
-                color: pres === p ? "#fff" : "#33442B",
+                background: pres === p ? "linear-gradient(135deg, #D1453A, #E8862E)" : "#F3ECE0",
+                color: pres === p ? "#fff" : "#5a4c3a",
               }}
             >
               {p}
             </button>
           ))}
         </div>
-
         <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={onClose} style={{ flex: 1, padding: 10, borderRadius: 8, border: "1px solid #E3E9DE", background: "#fff", cursor: "pointer" }}>Cancelar</button>
+          <button onClick={onClose} style={{ flex: 1, padding: 10, borderRadius: 8, border: "1px solid #E5D9C3", background: "#fff", cursor: "pointer" }}>Cancelar</button>
           <button
             onClick={() => onConfirm({ id: `${item.id}-${qty}-${sauce.id}-${pres === "Bañadas" ? "banadas" : "aparte"}`, name: `${finalName} · ${sauce.label} (${pres})`, price: finalPrice })}
             style={{ flex: 1, padding: 10, borderRadius: 8, border: "none", background: "#D1453A", color: "#fff", fontWeight: 700, cursor: "pointer" }}
@@ -2982,8 +2773,7 @@ function WingOptionsModal({ item, onConfirm, onClose }) {
     </div>
   );
 }
-
-function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCats, onAdd, onQty, onNote, onSend, onPrint, onCancelOrder, onClose }) {
+function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCats, onAdd, onQty, onNote, onSend, onCancelOrder, onClose }) {
   const activeItems = menuItems.filter((m) => m.active !== false);
   const catsWithItems = menuCats.filter((c) => activeItems.some((m) => m.cat === c.name));
   const allCatNames = promotions && promotions.length > 0 ? [...catsWithItems.map((c) => c.name), "Promociones"] : catsWithItems.map((c) => c.name);
@@ -3007,7 +2797,6 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
   });
   const prodRef = useRef(null);
   useEffect(() => { if (prodRef.current) prodRef.current.scrollTop = 0; }, [cat]);
-
   function handleItemClick(m) {
     if (m.cat === "Chicken Mood" && m.name.toLowerCase().includes("alita")) {
       setWingItem(m);
@@ -3022,7 +2811,6 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
       onCancelOrder();
     }
   }
-
   const stepBtn = { width: 28, height: 28, borderRadius: "50%", border: `1px solid ${UI.line}`, background: "#fff", color: UI.text, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 };
   const sendBtn = (
     <button
@@ -3037,22 +2825,6 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
       <Send size={15} /> {kitchenStatus ? "Actualizar cocina" : "Enviar a cocina"}
     </button>
   );
-
-  const printBtn = (
-    <button
-      onClick={onPrint}
-      disabled={!items.length}
-      title="Imprimir recibo (no cierra ni cobra la orden)"
-      style={{
-        width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "11px 0", borderRadius: 14, marginBottom: 8,
-        border: `1.5px solid ${items.length ? UI.green : UI.line}`, background: "#fff", color: items.length ? UI.greenDark : UI.muted,
-        cursor: items.length ? "pointer" : "not-allowed", fontWeight: 800, fontSize: 13.5, fontFamily: "inherit",
-      }}
-    >
-      <Printer size={15} /> Imprimir recibo
-    </button>
-  );
-
   const cartPanel = (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <div style={{ padding: "16px 18px 12px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -3096,12 +2868,10 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
           <span style={{ fontSize: 12, fontWeight: 700, color: UI.muted, textTransform: "uppercase", letterSpacing: 0.8 }}>Total</span>
           <span style={{ fontSize: 26, fontWeight: 800, letterSpacing: -0.5 }}>{money(total)}</span>
         </div>
-        {printBtn}
         {sendBtn}
       </div>
     </div>
   );
-
   return (
     <>
     <style>{`
@@ -3130,15 +2900,6 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
             {items.length > 0 && (
               <button
-                onClick={onPrint}
-                title="Imprimir recibo (no cierra ni cobra la orden)"
-                style={{ background: UI.greenTint, border: "none", borderRadius: 999, color: UI.greenDark, cursor: "pointer", padding: narrow ? "9px 11px" : "9px 15px", fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", gap: 6, fontFamily: "inherit" }}
-              >
-                <Printer size={13} /> {!narrow && "Imprimir recibo"}
-              </button>
-            )}
-            {items.length > 0 && (
-              <button
                 onClick={confirmCancel}
                 style={{ background: UI.redTint, border: "none", borderRadius: 999, color: UI.red, cursor: "pointer", padding: narrow ? "9px 11px" : "9px 15px", fontSize: 12.5, fontWeight: 800, display: "flex", alignItems: "center", gap: 6, fontFamily: "inherit" }}
               >
@@ -3148,7 +2909,6 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
             <button onClick={onClose} style={{ ...stepBtn, width: 38, height: 38 }}><X size={17} /></button>
           </div>
         </div>
-
         {/* Categorías en celular: todas visibles, en varias filas */}
         {narrow && (
           <div style={{ background: "#fff", borderBottom: `1px solid ${UI.line}`, padding: "10px 12px", display: "flex", flexWrap: "wrap", gap: 6, flexShrink: 0, maxHeight: "34%", overflowY: "auto" }}>
@@ -3173,7 +2933,6 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
             })}
           </div>
         )}
-
         {/* Cuerpo */}
         <div style={{ display: "flex", flex: 1, overflow: "hidden", minHeight: 0 }}>
           {!narrow && (
@@ -3257,14 +3016,12 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
               })}
             </div>
           </div>
-
           {!narrow && (
             <div style={{ width: 320, flexShrink: 0, borderLeft: `1px solid ${UI.line}`, background: "#fff", display: "flex", flexDirection: "column", minHeight: 0 }}>
               {cartPanel}
             </div>
           )}
         </div>
-
         {/* Móvil: barra inferior con el pedido */}
         {narrow && (
           <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, background: "#fff", borderTop: `1px solid ${UI.line}`, padding: "10px 14px calc(10px + env(safe-area-inset-bottom, 0px))", display: "flex", alignItems: "center", gap: 10, zIndex: 5, boxShadow: "0 -8px 24px rgba(20,33,15,0.08)" }}>
@@ -3275,7 +3032,6 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
             <div style={{ flex: 1 }}>{sendBtn}</div>
           </div>
         )}
-
         {/* Móvil: hoja del pedido */}
         {narrow && cartOpen && (
           <div onClick={() => setCartOpen(false)} style={{ position: "absolute", inset: 0, background: "rgba(20,33,15,0.45)", zIndex: 10, display: "flex", alignItems: "flex-end" }}>
@@ -3296,9 +3052,7 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
     </>
   );
 }
-
-const iconBtn = { width: 24, height: 24, borderRadius: 6, border: "1px solid #E3E9DE", background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" };
-
+const iconBtn = { width: 24, height: 24, borderRadius: 6, border: "1px solid #E5D9C3", background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" };
 function ElapsedBadge({ sentAt }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -3318,32 +3072,27 @@ function ElapsedBadge({ sentAt }) {
     </span>
   );
 }
-
 function CocinaView({ tables, deliveries, onAdvance, onToggleItem }) {
   const [now, setNow] = useState(new Date());
   useEffect(() => {
     const iv = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(iv);
   }, []);
-
   function ticketMeta(o) {
     if (o.kind === "table") return { accent: "#FFB300", icon: "🍽️", label: `Mesa ${o.id}`, sub: null };
     if (o.type === "pickup") return { accent: "#FF5252", icon: "🥡", label: "Para llevar", sub: o.customer };
     return { accent: "#26A65B", icon: "🛵", label: "Delivery", sub: o.customer };
   }
-
   const active = [
     ...tables.filter((t) => t.kitchenStatus === "pendiente" || t.kitchenStatus === "preparando").map((t) => ({ kind: "table", id: t.id, ...t })),
     ...deliveries.filter((d) => d.kitchenStatus === "pendiente" || d.kitchenStatus === "preparando").map((d) => ({ kind: "delivery", id: d.id, ...d })),
   ].sort((a, b) => new Date(a.kitchenSentAt || 0) - new Date(b.kitchenSentAt || 0));
-
   const listos = [
     ...tables.filter((t) => t.kitchenStatus === "listo").map((t) => ({ kind: "table", id: t.id, ...t })),
     ...deliveries.filter((d) => d.kitchenStatus === "listo").map((d) => ({ kind: "delivery", id: d.id, ...d })),
   ];
-
   return (
-    <div style={{ background: "radial-gradient(circle at top, #F3F6F0, #FFFFFF)", borderRadius: 20, padding: "22px 20px", margin: "-4px", boxShadow: "0 10px 30px rgba(18,161,0,0.15)" }}>
+    <div style={{ background: "radial-gradient(circle at top, #F2ECD8, #FBF7EA)", borderRadius: 20, padding: "22px 20px", margin: "-4px", boxShadow: "0 10px 30px rgba(18,161,0,0.15)" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Anton&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
         @keyframes pulseBadge { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
@@ -3364,17 +3113,15 @@ function CocinaView({ tables, deliveries, onAdvance, onToggleItem }) {
         </div>
         <div style={{ textAlign: "right" }}>
           <div style={{ fontSize: 30, fontWeight: 800, color: "#000000", fontFamily: "'Anton', sans-serif" }}>{now.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}</div>
-          <div style={{ fontSize: 11, color: "#6B7A63", textTransform: "capitalize" }}>{now.toLocaleDateString("es-NI", { weekday: "long", day: "numeric", month: "long" })}</div>
+          <div style={{ fontSize: 11, color: "#8a7a63", textTransform: "capitalize" }}>{now.toLocaleDateString("es-NI", { weekday: "long", day: "numeric", month: "long" })}</div>
         </div>
       </div>
-
       {active.length === 0 && listos.length === 0 && (
         <div style={{ textAlign: "center", padding: "70px 20px", color: "#7a6c56" }}>
           <div style={{ fontSize: 48, marginBottom: 10 }}>🍽️</div>
           <p style={{ fontSize: 15 }}>Todo tranquilo — no hay pedidos en cocina.</p>
         </div>
       )}
-
       {active.length > 0 && (
         <>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
@@ -3403,9 +3150,8 @@ function CocinaView({ tables, deliveries, onAdvance, onToggleItem }) {
                       </span>
                       <ElapsedBadge sentAt={o.kitchenSentAt} />
                     </div>
-                    {meta.sub && <div style={{ fontSize: 11.5, color: "#6B7A63", marginTop: 2 }}>{meta.sub}</div>}
+                    {meta.sub && <div style={{ fontSize: 11.5, color: "#5C7A3D", marginTop: 2 }}>{meta.sub}</div>}
                   </div>
-
                   <div style={{ padding: "10px 10px", flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
                     {o.items.map((it) => (
                       <div
@@ -3433,7 +3179,6 @@ function CocinaView({ tables, deliveries, onAdvance, onToggleItem }) {
                       </div>
                     ))}
                   </div>
-
                   <div style={{ padding: "10px 14px 14px" }}>
                     {o.items.length > 0 && (
                       <div style={{ fontSize: 10.5, color: allDone ? "#27AE60" : "#9a8a6f", textAlign: "center", marginBottom: 8, fontWeight: 700 }}>
@@ -3457,7 +3202,6 @@ function CocinaView({ tables, deliveries, onAdvance, onToggleItem }) {
           </div>
         </>
       )}
-
       {listos.length > 0 && (
         <>
           <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "22px 0 12px", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
@@ -3480,8 +3224,6 @@ function CocinaView({ tables, deliveries, onAdvance, onToggleItem }) {
     </div>
   );
 }
-
-
 function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, onCloseSession, onAddExpense, onDeleteExpense }) {
   const active = cashSessions.find((s) => !s.closedAt);
   const [openedBy, setOpenedBy] = useState("");
@@ -3496,17 +3238,15 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
   function catMeta(catId) {
     return expenseCatMeta(catId);
   }
-
   const closedSessions = cashSessions.filter((s) => s.closedAt).slice().reverse();
-
   if (!active) {
     return (
-      <div style={{ background: "linear-gradient(160deg, #fff, #F7FAF3)", border: "2px dashed #D1453A", borderRadius: 16, padding: 22, marginBottom: 22, boxShadow: "0 6px 18px rgba(193,39,45,0.08)" }}>
+      <div style={{ background: "linear-gradient(160deg, #fff, #FFF8ED)", border: "2px dashed #D1453A", borderRadius: 16, padding: 22, marginBottom: 22, boxShadow: "0 6px 18px rgba(193,39,45,0.08)" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
-          <div style={{ width: 40, height: 40, borderRadius: "50%", background: "linear-gradient(135deg, #16B800, #0B8A00)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>🔓</div>
+          <div style={{ width: 40, height: 40, borderRadius: "50%", background: "linear-gradient(135deg, #D1453A, #E8862E)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>🔓</div>
           <div>
             <div style={{ fontWeight: 800, fontSize: 16 }}>Abrir caja</div>
-            <div style={{ fontSize: 11, color: "#6B7A63" }}>Necesario para empezar a cobrar en este turno</div>
+            <div style={{ fontSize: 11, color: "#8a7a63" }}>Necesario para empezar a cobrar en este turno</div>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -3518,13 +3258,13 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
           <button
             disabled={!openedBy || !openingAmount}
             onClick={() => { onOpenSession(openedBy, openingAmount); setOpenedBy(""); setOpeningAmount(""); }}
-            style={{ padding: "0 20px", border: "none", borderRadius: 10, background: "linear-gradient(135deg, #16B800, #0B8A00)", color: "#fff", fontWeight: 800, cursor: "pointer", opacity: openedBy && openingAmount ? 1 : 0.5, boxShadow: "0 3px 10px rgba(18,161,0,0.3)" }}
+            style={{ padding: "0 20px", border: "none", borderRadius: 10, background: "linear-gradient(135deg, #D1453A, #E8862E)", color: "#fff", fontWeight: 800, cursor: "pointer", opacity: openedBy && openingAmount ? 1 : 0.5, boxShadow: "0 3px 10px rgba(193,39,45,0.3)" }}
           >
             🔓 Abrir caja
           </button>
         </div>
         {closedSessions.length > 0 && (
-          <button onClick={() => setShowHistory((s) => !s)} style={{ marginTop: 14, fontSize: 12, background: "none", border: "none", color: "#6B7A63", cursor: "pointer", textDecoration: "underline", fontWeight: 700 }}>
+          <button onClick={() => setShowHistory((s) => !s)} style={{ marginTop: 14, fontSize: 12, background: "none", border: "none", color: "#8a7a63", cursor: "pointer", textDecoration: "underline", fontWeight: 700 }}>
             📜 {showHistory ? "Ocultar" : "Ver"} historial de cortes anteriores ({closedSessions.length})
           </button>
         )}
@@ -3532,7 +3272,6 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
       </div>
     );
   }
-
   const cashSalesDirect = sales.filter((s) => new Date(s.time) >= new Date(active.openedAt)).reduce((sum, s) => sum + saleAmountByMethod(s, "Efectivo"), 0);
   const cardSalesDirect = sales.filter((s) => new Date(s.time) >= new Date(active.openedAt)).reduce((sum, s) => sum + saleAmountByMethod(s, "Tarjeta"), 0);
   const transferSalesDirect = sales.filter((s) => new Date(s.time) >= new Date(active.openedAt)).reduce((sum, s) => sum + saleAmountByMethod(s, "Transferencia"), 0);
@@ -3549,40 +3288,38 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
     .filter((c) => c.amount > 0);
   const expectedCash = active.openingAmount + cashSales - sessionExpenses;
   const diff = counted !== "" ? Number(counted) - expectedCash : null;
-
   return (
-    <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F3F6F0)", borderRadius: 18, padding: 22, marginBottom: 22, color: "#000000", boxShadow: "0 8px 22px rgba(20,33,15,0.09)", border: "1px solid rgba(18,161,0,0.2)" }}>
+    <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F2ECD8)", borderRadius: 18, padding: 22, marginBottom: 22, color: "#000000", boxShadow: "0 10px 24px rgba(0,0,0,0.25)", border: "1px solid rgba(18,161,0,0.2)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ width: 40, height: 40, borderRadius: "50%", background: "rgba(18,161,0,0.15)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>🔐</div>
           <div>
             <div style={{ fontWeight: 800, fontSize: 16, color: "#12A100" }}>Caja abierta — {active.openedBy}</div>
-            <div style={{ fontSize: 11, color: "#6B7A63" }}>Desde: {new Date(active.openedAt).toLocaleString("es-NI")}</div>
+            <div style={{ fontSize: 11, color: "#5C7A3D" }}>Desde: {new Date(active.openedAt).toLocaleString("es-NI")}</div>
           </div>
         </div>
         <div style={{ textAlign: "right", background: "rgba(18,161,0,0.06)", borderRadius: 10, padding: "8px 14px" }}>
-          <div style={{ fontSize: 10, color: "#6B7A63", letterSpacing: 0.5 }}>FONDO INICIAL</div>
+          <div style={{ fontSize: 10, color: "#5C7A3D", letterSpacing: 0.5 }}>FONDO INICIAL</div>
           <div style={{ fontWeight: 800, fontSize: 16 }}>{money(active.openingAmount)}</div>
         </div>
       </div>
-
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10, margin: "12px 0" }}>
         <div style={{ background: "rgba(18,161,0,0.06)", borderRadius: 10, padding: 12, borderLeft: "3px solid #26A65B" }}>
-          <div style={{ fontSize: 10, color: "#6B7A63" }}>💵 Ventas efectivo{fiadoCollected.efectivo > 0 ? " + cobros fiado" : ""}</div>
+          <div style={{ fontSize: 10, color: "#5C7A3D" }}>💵 Ventas efectivo{fiadoCollected.efectivo > 0 ? " + cobros fiado" : ""}</div>
           <div style={{ fontWeight: 800, fontSize: 15 }}>{money(cashSales)}</div>
           {fiadoCollected.efectivo > 0 && <div style={{ fontSize: 9.5, color: "#8a5a00" }}>incluye {money(fiadoCollected.efectivo)} de fiados cobrados</div>}
         </div>
         <div style={{ background: "rgba(18,161,0,0.06)", borderRadius: 10, padding: 12, borderLeft: "3px solid #1565C0" }}>
-          <div style={{ fontSize: 10, color: "#6B7A63" }}>💳 Ventas tarjeta{fiadoCollected.tarjeta > 0 ? " + cobros fiado" : ""}</div>
+          <div style={{ fontSize: 10, color: "#5C7A3D" }}>💳 Ventas tarjeta{fiadoCollected.tarjeta > 0 ? " + cobros fiado" : ""}</div>
           <div style={{ fontWeight: 800, fontSize: 15 }}>{money(cardSales)}</div>
         </div>
         <div style={{ background: "rgba(18,161,0,0.06)", borderRadius: 10, padding: 12, borderLeft: "3px solid #6A4FB6" }}>
-          <div style={{ fontSize: 10, color: "#6B7A63" }}>🏦 Ventas transferencia{fiadoCollected.transferencia > 0 ? " + cobros fiado" : ""}</div>
+          <div style={{ fontSize: 10, color: "#5C7A3D" }}>🏦 Ventas transferencia{fiadoCollected.transferencia > 0 ? " + cobros fiado" : ""}</div>
           <div style={{ fontWeight: 800, fontSize: 15 }}>{money(transferSales)}</div>
         </div>
         {sessionByCat.map((c) => (
           <div key={c.id} style={{ background: "rgba(18,161,0,0.06)", borderRadius: 10, padding: 12, borderLeft: `3px solid ${c.color}` }}>
-            <div style={{ fontSize: 10, color: "#6B7A63" }}>{c.icon} {c.label}</div>
+            <div style={{ fontSize: 10, color: "#5C7A3D" }}>{c.icon} {c.label}</div>
             <div style={{ fontWeight: 800, fontSize: 15, color: "#D1453A" }}>-{money(c.amount)}</div>
           </div>
         ))}
@@ -3591,19 +3328,17 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
           <div style={{ fontWeight: 800, fontSize: 17, color: "#FFFFFF" }}>{money(expectedCash)}</div>
         </div>
       </div>
-
       <div style={{ background: "rgba(18,161,0,0.04)", border: "1px solid rgba(18,161,0,0.15)", borderRadius: 10, padding: "10px 14px", marginBottom: 4, fontSize: 11.5 }}>
         <div style={{ fontWeight: 800, color: "#12A100", marginBottom: 6, letterSpacing: 0.5 }}>📋 DESGLOSE DEL EFECTIVO ESPERADO</div>
-        <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", color: "#6B7A63" }}><span>Fondo inicial</span><span style={{ color: "#14210F" }}>{money(active.openingAmount)}</span></div>
-        <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", color: "#6B7A63" }}><span>+ Ventas en efectivo</span><span style={{ color: "#26A65B" }}>{money(cashSalesDirect)}</span></div>
+        <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", color: "#5C7A3D" }}><span>Fondo inicial</span><span style={{ color: "#fff" }}>{money(active.openingAmount)}</span></div>
+        <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", color: "#5C7A3D" }}><span>+ Ventas en efectivo</span><span style={{ color: "#26A65B" }}>{money(cashSalesDirect)}</span></div>
         {fiadoCollected.efectivo > 0 && (
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", color: "#6B7A63" }}><span>+ Cobros de fiados (efectivo)</span><span style={{ color: "#26A65B" }}>{money(fiadoCollected.efectivo)}</span></div>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", color: "#5C7A3D" }}><span>+ Cobros de fiados (efectivo)</span><span style={{ color: "#26A65B" }}>{money(fiadoCollected.efectivo)}</span></div>
         )}
-        <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", color: "#6B7A63" }}><span>− Gastos del turno</span><span style={{ color: "#D1453A" }}>{money(sessionExpenses)}</span></div>
+        <div style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", color: "#5C7A3D" }}><span>− Gastos del turno</span><span style={{ color: "#D1453A" }}>{money(sessionExpenses)}</span></div>
         <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0 0", marginTop: 4, borderTop: "1px dashed rgba(18,161,0,0.15)", fontWeight: 800, color: "#12A100" }}><span>= Efectivo esperado en caja</span><span>{money(expectedCash)}</span></div>
       </div>
-      <div style={{ fontSize: 11, color: "#6B7A63", marginBottom: 16 }}>📋 {sessionSalesCount} venta{sessionSalesCount !== 1 ? "s" : ""} en este turno · Total general: <strong style={{ color: "#12A100" }}>{money(cashSales + cardSales + transferSales)}</strong> · Gastado en total: <strong style={{ color: "#D1453A" }}>-{money(sessionExpenses)}</strong></div>
-
+      <div style={{ fontSize: 11, color: "#5C7A3D", marginBottom: 16 }}>📋 {sessionSalesCount} venta{sessionSalesCount !== 1 ? "s" : ""} en este turno · Total general: <strong style={{ color: "#12A100" }}>{money(cashSales + cardSales + transferSales)}</strong> · Gastado en total: <strong style={{ color: "#D1453A" }}>-{money(sessionExpenses)}</strong></div>
       <div style={{ background: "rgba(18,161,0,0.05)", borderRadius: 14, padding: 18, border: "1px solid rgba(18,161,0,0.08)", marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14 }}>
           <div style={{ width: 32, height: 32, borderRadius: 9, background: "rgba(18,161,0,0.15)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15 }}>📤</div>
@@ -3622,7 +3357,7 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
               style={{
                 display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 10, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 12,
                 background: expCategory === c.id ? c.color : "rgba(18,161,0,0.06)",
-                color: expCategory === c.id ? (c.id === "Otro" ? "#000000" : "#fff") : "#6B7A63",
+                color: expCategory === c.id ? (c.id === "Otro" ? "#000000" : "#fff") : "#5C7A3D",
                 boxShadow: expCategory === c.id ? `0 4px 12px ${c.color}44` : "none",
               }}
             >
@@ -3640,7 +3375,7 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
               setExpDesc(""); setExpAmount("");
             }}
             className="caja-chip"
-            style={{ padding: "10px 18px", border: "none", borderRadius: 10, background: "linear-gradient(135deg, #16B800, #0B8A00)", color: "#fff", fontWeight: 800, cursor: "pointer", opacity: expDesc && expAmount ? 1 : 0.5, boxShadow: "0 6px 16px rgba(18,161,0,0.3)" }}
+            style={{ padding: "10px 18px", border: "none", borderRadius: 10, background: "linear-gradient(135deg, #D1453A, #E8862E)", color: "#fff", fontWeight: 800, cursor: "pointer", opacity: expDesc && expAmount ? 1 : 0.5, boxShadow: "0 6px 16px rgba(193,39,45,0.3)" }}
           >
             + Agregar
           </button>
@@ -3661,7 +3396,7 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
                   <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                     <strong style={{ color: "#D1453A" }}>-{money(e.amount)}</strong>
                     {onDeleteExpense && (
-                      <button onClick={() => { if (window.confirm("¿Borrar este gasto?")) onDeleteExpense(e.id); }} style={{ background: "none", border: "none", color: "#6B7A63", cursor: "pointer", padding: 2 }}><X size={13} /></button>
+                      <button onClick={() => { if (window.confirm("¿Borrar este gasto?")) onDeleteExpense(e.id); }} style={{ background: "none", border: "none", color: "#5C7A3D", cursor: "pointer", padding: 2 }}><X size={13} /></button>
                     )}
                   </div>
                 </div>
@@ -3670,14 +3405,12 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
           </div>
         )}
       </div>
-
       <div style={{ background: "rgba(18,161,0,0.05)", borderRadius: 12, padding: 16, border: "1px solid rgba(18,161,0,0.08)" }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "#12A100", marginBottom: 10, letterSpacing: 0.5 }}>🧮 CONTEO FÍSICO PARA CERRAR</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input placeholder="Efectivo contado" type="number" value={counted} onChange={(e) => setCounted(e.target.value)} style={{ ...inp, maxWidth: 190, color: "#000000", fontWeight: 700 }} />
           <input placeholder="Notas (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} style={{ ...inp, maxWidth: 180, color: "#000000" }} />
         </div>
-
         {counted !== "" && (
           <div style={{
             marginTop: 12, padding: "10px 14px", borderRadius: 10, fontWeight: 800, fontSize: 14, textAlign: "center",
@@ -3688,11 +3421,10 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
             {diff === 0 ? "✅ Cuadra exacto" : diff > 0 ? `📈 Sobran ${money(diff)}` : `📉 Faltan ${money(Math.abs(diff))}`}
           </div>
         )}
-
         <button
           disabled={counted === ""}
           onClick={() => { if (window.confirm("¿Cerrar la caja con estos datos?")) onCloseSession(active.id, counted, expectedCash, notes); }}
-          style={{ marginTop: 14, width: "100%", padding: 13, border: "none", borderRadius: 10, background: counted !== "" ? "linear-gradient(135deg, #16B800, #0B8A00)" : "rgba(18,161,0,0.1)", color: "#fff", fontWeight: 800, cursor: counted !== "" ? "pointer" : "not-allowed", fontSize: 14, letterSpacing: 0.3 }}
+          style={{ marginTop: 14, width: "100%", padding: 13, border: "none", borderRadius: 10, background: counted !== "" ? "linear-gradient(135deg, #D1453A, #E8862E)" : "rgba(18,161,0,0.1)", color: "#fff", fontWeight: 800, cursor: counted !== "" ? "pointer" : "not-allowed", fontSize: 14, letterSpacing: 0.3 }}
         >
           🔒 Cerrar caja
         </button>
@@ -3700,7 +3432,6 @@ function CorteCaja({ sales, expenses, employees, cashSessions, onOpenSession, on
     </div>
   );
 }
-
 function printSessionReport(session, sales, expenses) {
   const start = new Date(session.openedAt);
   const end = session.closedAt ? new Date(session.closedAt) : new Date();
@@ -3712,14 +3443,11 @@ function printSessionReport(session, sales, expenses) {
   const fiadoCollected = fiadoCollections(sales, start, end);
   const cash = cashDirect + fiadoCollected.efectivo;
   const expensesTotal = sessionExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
-
   const rows = sessionSales.map((s) => `
     <tr><td>#${String(s.folio || s.id).padStart(5, "0")} ${s.ref}</td><td style="text-align:right">${money(s.total)}</td></tr>
     <tr><td colspan="2" class="mut">${methodLabel(s)}</td></tr>`).join("");
-
   const expenseRows = sessionExpenses.map((e) => `
     <tr><td colspan="3">${e.description}</td><td style="text-align:right">-${money(e.amount)}</td></tr>`).join("");
-
   const html = `
     <html><head><title>Corte de Caja</title><style>
       body { font-family: 'Courier New', monospace; font-size: 12px; padding: 16px; color: #000000; }
@@ -3759,15 +3487,13 @@ function printSessionReport(session, sales, expenses) {
       <div style="text-align:center;margin-top:10px;">${sessionSales.length} ventas registradas · Generado ${new Date().toLocaleString("es-NI")}</div>
       ${brandLogoFooterHtml()}
     </body></html>`;
-
   printHtml58(html);
 }
-
 function SessionHistory({ sessions, sales, expenses }) {
   return (
-    <div style={{ marginTop: 12, background: "#fff", borderRadius: 12, padding: "6px 14px", border: "1px solid #ECF0E7" }}>
+    <div style={{ marginTop: 12, background: "#fff", borderRadius: 12, padding: "6px 14px", border: "1px solid #F0E8D8" }}>
       {sessions.map((s) => (
-        <div key={s.id} style={{ padding: "10px 0", borderBottom: "1px solid #F0F4EB", fontSize: 12 }}>
+        <div key={s.id} style={{ padding: "10px 0", borderBottom: "1px solid #F5EEE0", fontSize: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span><strong>{s.openedBy}</strong> · {new Date(s.openedAt).toLocaleDateString("es-NI")}</span>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -3778,18 +3504,17 @@ function SessionHistory({ sessions, sales, expenses }) {
               }}>
                 {s.difference === 0 ? "Cuadró" : s.difference > 0 ? `+${money(s.difference)}` : `-${money(Math.abs(s.difference))}`}
               </span>
-              <button onClick={() => printSessionReport(s, sales, expenses)} title="Imprimir corte" style={{ background: "none", border: "1px solid #E3E9DE", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "#6B7A63" }}>
+              <button onClick={() => printSessionReport(s, sales, expenses)} title="Imprimir corte" style={{ background: "none", border: "1px solid #E5D9C3", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "#8a7a63" }}>
                 <Printer size={13} />
               </button>
             </div>
           </div>
-          <div style={{ fontSize: 11, color: "#6B7A63", marginTop: 3 }}>Fondo: {money(s.openingAmount)} · Esperado: {money(s.expectedCash)} · Contado: {money(s.countedCash)}{s.notes ? ` · ${s.notes}` : ""}</div>
+          <div style={{ fontSize: 11, color: "#8a7a63", marginTop: 3 }}>Fondo: {money(s.openingAmount)} · Esperado: {money(s.expectedCash)} · Contado: {money(s.countedCash)}{s.notes ? ` · ${s.notes}` : ""}</div>
         </div>
       ))}
     </div>
   );
 }
-
 function GoalBar({ sales, salesGoal, onSetGoal }) {
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(salesGoal || "");
@@ -3797,24 +3522,22 @@ function GoalBar({ sales, salesGoal, onSetGoal }) {
   const todayTotal = sales.filter((s) => new Date(s.time).toDateString() === today).reduce((sum, s) => sum + s.total, 0);
   const pct = salesGoal > 0 ? Math.min(100, Math.round((todayTotal / salesGoal) * 100)) : 0;
   const reached = salesGoal > 0 && todayTotal >= salesGoal;
-
   if (!salesGoal || editing) {
     return (
       <div style={{ background: "#fff", border: "2px dashed #E8862E", borderRadius: 14, padding: 16, marginBottom: 18, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <span style={{ fontSize: 20 }}>🎯</span>
-        <span style={{ fontSize: 13, fontWeight: 700, color: "#33442B" }}>Meta de ventas de hoy:</span>
+        <span style={{ fontSize: 13, fontWeight: 700, color: "#5a4c3a" }}>Meta de ventas de hoy:</span>
         <input type="number" placeholder="Ej: 5000" value={val} onChange={(e) => setVal(e.target.value)} style={{ ...inp, maxWidth: 130 }} />
         <button
           disabled={!val}
           onClick={() => { onSetGoal(val); setEditing(false); }}
-          style={{ padding: "8px 16px", border: "none", borderRadius: 8, background: "linear-gradient(135deg, #16B800, #0B8A00)", color: "#fff", fontWeight: 800, cursor: "pointer", opacity: val ? 1 : 0.5 }}
+          style={{ padding: "8px 16px", border: "none", borderRadius: 8, background: "linear-gradient(135deg, #D1453A, #E8862E)", color: "#fff", fontWeight: 800, cursor: "pointer", opacity: val ? 1 : 0.5 }}
         >
           Guardar meta
         </button>
       </div>
     );
   }
-
   return (
     <div style={{ background: reached ? "linear-gradient(135deg, #00C853, #009624)" : "linear-gradient(135deg, #000000, #3d2f22)", borderRadius: 14, padding: 16, marginBottom: 18, color: "#fff" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 6 }}>
@@ -3834,7 +3557,6 @@ function GoalBar({ sales, salesGoal, onSetGoal }) {
     </div>
   );
 }
-
 function changeBreakdown(amount) {
   const denoms = [1000, 500, 200, 100, 50, 20, 10, 5, 1];
   let remaining = Math.round(amount);
@@ -3848,7 +3570,6 @@ function changeBreakdown(amount) {
   }
   return result;
 }
-
 function playChaChing() {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -3868,7 +3589,6 @@ function playChaChing() {
     });
   } catch (e) {}
 }
-
 function CashKeypad({ value, onChange }) {
   function press(k) {
     if (k === "C") return onChange("");
@@ -3895,7 +3615,6 @@ function CashKeypad({ value, onChange }) {
     </div>
   );
 }
-
 function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions, onOpenSession, onCloseSession, onCharge, onAddExpense, onDeleteExpense, pin, onChangePin, salesGoal, onSetGoal }) {
   const abiertas = [
     ...tables.filter((t) => t.items.length > 0).map((t) => ({ kind: "table", id: t.id, label: `Mesa ${t.id}`, ...t })),
@@ -3914,19 +3633,20 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
   const [evenSplitN, setEvenSplitN] = useState({});
   const [showPinSettings, setShowPinSettings] = useState(false);
   const [accountTab, setAccountTab] = useState("todas");
+  const [cuentaOpen, setCuentaOpen] = useState(null); // key de la cuenta que se está mostrando al cliente (solo pantalla)
+  const [cuentaShown, setCuentaShown] = useState({}); // cuentas que ya se le mostraron al cliente
+  const [reprintSale, setReprintSale] = useState(null); // recibo anterior abierto desde "Últimos recibos"
   const grandTotal = abiertas.reduce((sum, o) => sum + orderTotal(o.items), 0);
-
-  const INK = "#F3F6F0";
-  const CARD = "#FFFFFF";
-  const CARD2 = "#F7FAF3";
+  const INK = "#F2ECD8";
+  const CARD = "#FBF7EA";
+  const CARD2 = "#F5EEDC";
   const GOLD = "#12A100";
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
   const CREAM = "#000000";
-  const MUTED = "#6B7A63";
+  const MUTED = "#5C7A3D";
   const LINE = "rgba(18,161,0,0.14)";
   const BLUE = "#3E7FD9";
-
   function getDiscount(key) {
     const val = Number(discountValue[key] || 0);
     if (!val) return null;
@@ -3939,10 +3659,8 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
     const amt = disc.type === "percent" ? Math.round(sub * (disc.value / 100)) : Math.min(disc.value, sub);
     return Math.max(0, sub - amt);
   }
-
   const mesasAbiertas = abiertas.filter((o) => o.kind === "table").length;
   const deliveryAbiertos = abiertas.filter((o) => o.kind === "delivery").length;
-
   return (
     <div style={{ fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
       <style>{`
@@ -3954,7 +3672,7 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
         @keyframes cajaNumGlow { 0%,100% { text-shadow: 0 0 12px rgba(18,161,0,0.25); } 50% { text-shadow: 0 0 20px rgba(18,161,0,0.55); } }
         @keyframes cajaCornerGlow { 0%,100% { opacity: 0.35; } 50% { opacity: 0.85; } }
         .caja-card { animation: cajaFadeUp 0.35s ease; transition: transform 0.15s ease, box-shadow 0.15s ease; }
-        .caja-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(20,33,15,0.14); }
+        .caja-card:hover { transform: translateY(-3px); box-shadow: 0 16px 34px rgba(0,0,0,0.4); }
         .caja-tab { transition: all 0.18s ease; }
         .caja-tab:hover { transform: translateY(-1px); }
         .caja-pay-btn { transition: all 0.15s ease; }
@@ -3970,11 +3688,10 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
         .caja-chip:hover { transform: translateY(-1px); filter: brightness(1.08); }
         .caja-stat-num { animation: cajaNumGlow 2.6s ease-in-out infinite; }
       `}</style>
-
       <div style={{
-        background: `linear-gradient(150deg, #FFFFFF 0%, #F1F8EB 100%)`,
+        background: `linear-gradient(160deg, ${INK}, #211710 60%, ${INK})`,
         borderRadius: 22, padding: "26px 28px", marginBottom: 22, position: "relative", overflow: "hidden",
-        boxShadow: "0 10px 30px rgba(20,33,15,0.08)", border: `1px solid ${LINE}`,
+        boxShadow: "0 18px 40px rgba(0,0,0,0.35)", border: `1px solid ${LINE}`,
       }}>
         {/* Rejilla tecnológica de fondo */}
         <div style={{
@@ -4016,7 +3733,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
             <Lock size={14} /> Cambiar PIN
           </button>
         </div>
-
         {abiertas.length > 0 && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginTop: 22, position: "relative", zIndex: 2 }}>
             {[
@@ -4033,17 +3749,14 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
           </div>
         )}
       </div>
-
       {showPinSettings && (
         <div style={{ marginBottom: 18 }}>
           <ChangePin current={pin} onChange={(p) => { onChangePin(p); setShowPinSettings(false); }} />
         </div>
       )}
-
       <GoalBar sales={sales} salesGoal={salesGoal} onSetGoal={onSetGoal} />
-
+      <RecentReceiptsPanel sales={sales} onView={(sale) => setReprintSale({ ...sale, reprint: true })} />
       <CorteCaja sales={sales} expenses={expenses} employees={employees} cashSessions={cashSessions} onOpenSession={onOpenSession} onCloseSession={onCloseSession} onAddExpense={onAddExpense} onDeleteExpense={onDeleteExpense} />
-
       {abiertas.length === 0 && (
         <div style={{ textAlign: "center", padding: "60px 20px", color: MUTED, background: CARD, borderRadius: 20, border: `1px dashed ${LINE}` }}>
           <div style={{ fontSize: 40, marginBottom: 10 }}>🧾</div>
@@ -4051,7 +3764,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
           <p style={{ fontSize: 12, marginTop: 4 }}>Las mesas y pedidos con productos aparecerán aquí para cobrar.</p>
         </div>
       )}
-
       {abiertas.length > 0 && (() => {
         const mesasList = abiertas.filter((o) => o.kind === "table");
         const deliveryList = abiertas.filter((o) => o.kind === "delivery" && o.type !== "pickup");
@@ -4063,7 +3775,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
           { id: "pickup", label: "Para llevar", icon: "🥡", list: pickupList },
         ].filter((t) => t.id === "todas" || t.list.length > 0);
         const activeList = (tabs.find((t) => t.id === accountTab) || tabs[0]).list;
-
         return (
           <>
             <div style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }}>
@@ -4074,7 +3785,7 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                   className="caja-tab"
                   style={{
                     display: "flex", alignItems: "center", gap: 8, padding: "11px 18px", borderRadius: 30, cursor: "pointer", fontWeight: 700, fontSize: 13,
-                    background: accountTab === t.id ? `linear-gradient(135deg, #16B800, #0B8A00)` : CARD,
+                    background: accountTab === t.id ? `linear-gradient(135deg, ${EMBER}, ${AMBER})` : CARD,
                     color: accountTab === t.id ? "#fff" : MUTED,
                     boxShadow: accountTab === t.id ? "0 6px 16px rgba(193,39,45,0.35)" : "none",
                     border: accountTab === t.id ? "none" : `1px solid ${LINE}`,
@@ -4089,7 +3800,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                 </button>
               ))}
             </div>
-
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20 }}>
               {activeList.map((o) => {
           const total = orderTotal(o.items);
@@ -4103,14 +3813,14 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
           const hasDiscount = !isSplitting && finalTotal < total;
           const typeAccent = o.kind === "table" ? "#E8846B" : (o.type === "pickup" ? AMBER : BLUE);
           const typeIcon = o.kind === "table" ? "🍽️" : (o.type === "pickup" ? "🥡" : "🛵");
-
+          const dueForCash = finalTotal + (isSplitting ? 0 : (Number(tipValue[key]) || 0));
+          const cashShort = m === "Efectivo" && cashGiven[key] !== undefined && cashGiven[key] !== "" && Number(cashGiven[key]) < dueForCash;
           function toggleItem(menuId) {
             setSplitSelected((s) => {
               const cur = s[key] || [];
               return { ...s, [key]: cur.includes(menuId) ? cur.filter((x) => x !== menuId) : [...cur, menuId] };
             });
           }
-
           return (
             <div key={key} className="caja-card" style={{ background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, borderRadius: 20, overflow: "hidden", border: `1px solid ${LINE}`, gridColumn: o.items.length > 6 ? "span 2" : "span 1" }}>
               <div style={{ padding: "16px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: `1px solid ${LINE}`, background: "rgba(18,161,0,0.02)" }}>
@@ -4118,19 +3828,17 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                   <span style={{ width: 34, height: 34, borderRadius: 10, background: `${typeAccent}22`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>{typeIcon}</span>
                   <span style={{ color: CREAM, fontWeight: 700, fontSize: 15.5, fontFamily: "'Fraunces', serif" }}>{o.label}</span>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                <span style={{ color: GOLD, fontSize: 11, fontWeight: 700, letterSpacing: 0.5, background: "rgba(18,161,0,0.10)", padding: "4px 11px", borderRadius: 20 }}>{o.items.reduce((s, it) => s + it.qty, 0)} ítems</span>
-                <button
-                  onClick={() => printOrderReceipt(o.kind, o.label, o.items, o.phone)}
-                  title="Imprimir recibo (no cobra ni cierra la cuenta)"
-                  className="caja-chip"
-                  style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, background: "rgba(18,161,0,0.10)", border: `1px solid ${GOLD}`, color: GOLD, borderRadius: 20, padding: "5px 12px", cursor: "pointer", fontWeight: 800 }}
-                >
-                  <Printer size={12} /> Imprimir recibo
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <button
+                    onClick={() => { setCuentaOpen(key); setCuentaShown((st) => ({ ...st, [key]: true })); }}
+                    title="Mostrar la cuenta al cliente (no imprime ni cobra)"
+                    style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 800, cursor: "pointer", padding: "5px 12px", borderRadius: 20, border: `1.5px solid ${cuentaShown[key] ? GOLD : AMBER}`, background: cuentaShown[key] ? "rgba(18,161,0,0.12)" : "rgba(232,134,46,0.10)", color: cuentaShown[key] ? GOLD : AMBER }}
+                  >
+                    {cuentaShown[key] ? "✓ Cuenta mostrada" : "🧾 Ver cuenta"}
+                  </button>
+                  <span style={{ color: GOLD, fontSize: 11, fontWeight: 700, letterSpacing: 0.5, background: "rgba(18,161,0,0.10)", padding: "4px 11px", borderRadius: 20 }}>{o.items.reduce((s, it) => s + it.qty, 0)} ítems</span>
                 </div>
               </div>
-
               <div style={{ padding: 20 }}>
                 {o.kind === "table" && o.items.length > 1 && (
                   <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
@@ -4150,7 +3858,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                     </button>
                   </div>
                 )}
-
                 {splitMode[key] === "even" && (
                   <div style={{ background: "rgba(156,99,216,0.08)", border: "1px solid #9C63D855", borderRadius: 14, padding: 16, marginBottom: 16 }}>
                     <div style={{ fontSize: 11.5, fontWeight: 800, color: "#C9A8ED", marginBottom: 10, letterSpacing: 0.5 }}>¿ENTRE CUÁNTAS PERSONAS?</div>
@@ -4182,7 +3889,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                     )}
                   </div>
                 )}
-
                 <div style={{
                   fontFamily: "'Plus Jakarta Sans', monospace",
                   columnCount: o.items.length > 6 ? 2 : 1,
@@ -4199,7 +3905,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                   ))}
                 </div>
                 <div style={{ borderTop: `1px dashed ${LINE}`, margin: "14px 0" }} />
-
                 {isSplitting ? (
                   <div style={{ background: "rgba(62,127,217,0.08)", border: `1px solid ${BLUE}55`, borderRadius: 14, padding: 16, marginBottom: 16 }}>
                     <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
@@ -4225,7 +3930,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                     >
                       <Percent size={12} /> {discountOpen[key] ? "Ocultar descuento" : "Aplicar descuento"}
                     </button>
-
                     {discountOpen[key] && (
                       <div style={{ display: "flex", gap: 6, marginBottom: 12, alignItems: "center" }}>
                         <select value={discountType[key] || "percent"} onChange={(e) => setDiscountType((s) => ({ ...s, [key]: e.target.value }))} style={{ ...cajaInp(LINE, CREAM), maxWidth: 80 }}>
@@ -4235,24 +3939,22 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                         <input type="number" placeholder="0" value={discountValue[key] || ""} onChange={(e) => setDiscountValue((s) => ({ ...s, [key]: e.target.value }))} style={cajaInp(LINE, CREAM)} />
                       </div>
                     )}
-
                     {hasDiscount ? (
                       <div style={{ marginBottom: 14 }}>
                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: MUTED, textDecoration: "line-through" }}>
                           <span>Subtotal</span><span>{money(total)}</span>
                         </div>
-                        <div style={{ background: `linear-gradient(135deg, ${INK}, #E9F0E3)`, borderRadius: 12, padding: "12px 16px", fontWeight: 800, fontSize: 20, color: GOLD, display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6, border: `1px solid ${LINE}` }}>
+                        <div style={{ background: `linear-gradient(135deg, ${INK}, #2a1f16)`, borderRadius: 12, padding: "12px 16px", fontWeight: 800, fontSize: 20, color: GOLD, display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6, border: `1px solid ${LINE}` }}>
                           <span style={{ fontSize: 10.5, color: MUTED, fontWeight: 700, letterSpacing: 1 }}>TOTAL</span><span>{money(finalTotal)}</span>
                         </div>
                       </div>
                     ) : (
-                      <div style={{ background: `linear-gradient(135deg, ${INK}, #E9F0E3)`, borderRadius: 12, padding: "12px 16px", fontWeight: 800, fontSize: 20, color: GOLD, display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, border: `1px solid ${LINE}` }}>
+                      <div style={{ background: `linear-gradient(135deg, ${INK}, #2a1f16)`, borderRadius: 12, padding: "12px 16px", fontWeight: 800, fontSize: 20, color: GOLD, display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, border: `1px solid ${LINE}` }}>
                         <span style={{ fontSize: 10.5, color: MUTED, fontWeight: 700, letterSpacing: 1 }}>TOTAL</span><span>{money(total)}</span>
                       </div>
                     )}
                   </>
                 )}
-
                 <div style={{ marginBottom: 16 }}>
                   <div style={{ fontSize: 10.5, fontWeight: 700, color: MUTED, letterSpacing: 1, marginBottom: 8 }}>MÉTODO DE PAGO</div>
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -4274,7 +3976,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                     ))}
                   </div>
                 </div>
-
                 {(m === "Tarjeta" || m === "Transferencia") && (
                   <div style={{ marginBottom: 16 }}>
                     <div style={{ fontSize: 10.5, fontWeight: 700, color: MUTED, letterSpacing: 1, marginBottom: 8 }}>¿EN QUÉ BANCO?</div>
@@ -4297,7 +3998,6 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                     </div>
                   </div>
                 )}
-
                 {m === "Fiado" && (
                   <div style={{ marginBottom: 16, background: "rgba(232,163,61,0.08)", border: "1px solid rgba(232,163,61,0.3)", borderRadius: 14, padding: 14 }}>
                     <div style={{ fontSize: 10.5, fontWeight: 700, color: "#E8862E", letterSpacing: 1, marginBottom: 8 }}>¿A NOMBRE DE QUIÉN QUEDA FIADO?</div>
@@ -4310,13 +4010,11 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                     <div style={{ fontSize: 11, color: MUTED, marginTop: 8 }}>Esta venta no se contará como efectivo recibido — queda pendiente de cobro hasta que la marques como pagada en Reportes.</div>
                   </div>
                 )}
-
                 {!isSplitting && (
                   <div style={{ marginBottom: 12 }}>
                     <input type="number" placeholder="🙌 Propina (opcional)" value={tipValue[key] || ""} onChange={(e) => setTipValue((s) => ({ ...s, [key]: e.target.value }))} style={{ ...cajaInp(LINE, CREAM), width: "100%", boxSizing: "border-box" }} />
                   </div>
                 )}
-
                 {m === "Efectivo" && (() => {
                   const dueTotal = finalTotal + (isSplitting ? 0 : (Number(tipValue[key]) || 0));
                   return (
@@ -4369,11 +4067,10 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                     </div>
                   );
                 })()}
-
                 {isSplitting ? (
                   <button
-                    disabled={selectedIds.length === 0 || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
-                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, null, null, selectedIds, bank[key], fiadoPerson[key], cashGiven[key]); setSplitSelected((s) => ({ ...s, [key]: [] })); setSplitMode((s) => ({ ...s, [key]: false })); }}
+                    disabled={selectedIds.length === 0 || cashShort || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
+                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, null, null, selectedIds, bank[key], fiadoPerson[key], cashGiven[key]); setCashGiven((s) => ({ ...s, [key]: "" })); setCuentaShown((s) => ({ ...s, [key]: false })); setSplitSelected((s) => ({ ...s, [key]: [] })); setSplitMode((s) => ({ ...s, [key]: false })); }}
                     className="caja-charge-btn"
                     style={{ width: "100%", padding: 15, border: "none", borderRadius: 14, background: selectedIds.length ? `linear-gradient(135deg, ${BLUE}, #2A5FB0)` : "rgba(18,161,0,0.08)", color: "#fff", fontWeight: 800, cursor: selectedIds.length ? "pointer" : "not-allowed", fontSize: 14.5, letterSpacing: 0.3 }}
                   >
@@ -4381,17 +4078,17 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                   </button>
                 ) : (
                   <button
-                    disabled={((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
-                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, getDiscount(key), tipValue[key], undefined, bank[key], fiadoPerson[key], cashGiven[key]); }}
+                    disabled={cashShort || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
+                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, getDiscount(key), tipValue[key], undefined, bank[key], fiadoPerson[key], cashGiven[key]); setCashGiven((s) => ({ ...s, [key]: "" })); setCuentaShown((s) => ({ ...s, [key]: false })); }}
                     className="caja-charge-btn"
                     style={{
                       width: "100%", padding: 15, border: "none", borderRadius: 14, color: "#fff", fontWeight: 800, fontSize: 14.5, letterSpacing: 0.3,
-                      background: (((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())) ? "rgba(18,161,0,0.08)" : (m === "Fiado" ? "linear-gradient(135deg, #E8862E, #D1453A)" : `linear-gradient(135deg, #16B800, #0B8A00)`),
-                      cursor: (((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())) ? "not-allowed" : "pointer",
+                      background: (cashShort || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())) ? "rgba(18,161,0,0.08)" : (m === "Fiado" ? "linear-gradient(135deg, #E8862E, #D1453A)" : `linear-gradient(135deg, ${EMBER}, ${AMBER})`),
+                      cursor: (cashShort || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())) ? "not-allowed" : "pointer",
                       boxShadow: "0 8px 20px rgba(193,39,45,0.3)",
                     }}
                   >
-                    {((m === "Tarjeta" || m === "Transferencia") && !bank[key]) ? "Selecciona el banco" : (m === "Fiado" && !fiadoPerson[key]?.trim()) ? "Escribí a nombre de quién" : m === "Fiado" ? `📓 Dejar fiado${tipValue[key] ? ` (+${money(Number(tipValue[key]))} propina)` : ""}` : `✓ Cobrar y cerrar${tipValue[key] ? ` (+${money(Number(tipValue[key]))} propina)` : ""}`}
+                    {cashShort ? `Faltan ${money(dueForCash - Number(cashGiven[key]))} para cobrar` : ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) ? "Selecciona el banco" : (m === "Fiado" && !fiadoPerson[key]?.trim()) ? "Escribí a nombre de quién" : m === "Fiado" ? `📓 Dejar fiado${tipValue[key] ? ` (+${money(Number(tipValue[key]))} propina)` : ""}` : `✓ Cobrar y cerrar${tipValue[key] ? ` (+${money(Number(tipValue[key]))} propina)` : ""}`}
                   </button>
                 )}
               </div>
@@ -4402,20 +4099,141 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
           </>
         );
       })()}
+      {reprintSale && <ReceiptModal sale={reprintSale} onClose={() => setReprintSale(null)} />}
+      {(() => {
+        const cuentaOrder = cuentaOpen ? abiertas.find((x) => x.kind + x.id === cuentaOpen) : null;
+        if (!cuentaOrder) return null;
+        return <CuentaPreviewModal o={cuentaOrder} discount={getDiscount(cuentaOpen)} tip={tipValue[cuentaOpen]} onClose={() => setCuentaOpen(null)} />;
+      })()}
     </div>
   );
 }
-
+// Últimos recibos: para volver a ver o reimprimir una venta ya cobrada (el recibo ya no se pierde al cerrarlo).
+function RecentReceiptsPanel({ sales, onView }) {
+  const [open, setOpen] = useState(false);
+  const INK = "#1a1410";
+  const ORANGE = "#E8862E";
+  const GREEN = "#12A100";
+  const MUTED = "#5C7A3D";
+  const LINE = "rgba(18,161,0,0.18)";
+  const recent = [...(sales || [])].sort((a, b) => new Date(b.time) - new Date(a.time)).slice(0, 8);
+  if (recent.length === 0) return null;
+  return (
+    <div style={{ marginBottom: 18 }}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", borderRadius: 12, border: `1px solid ${LINE}`, cursor: "pointer", fontWeight: 800, fontSize: 12.5, background: "#FBF7EA", color: INK }}
+      >
+        🧾 Últimos recibos ({recent.length}) <span style={{ color: MUTED, fontWeight: 700 }}>{open ? "▲" : "▼"}</span>
+      </button>
+      {open && (
+        <div style={{ marginTop: 8, background: "#FBF7EA", border: `1px solid ${LINE}`, borderRadius: 14, padding: "4px 14px" }}>
+          {recent.map((sale, i) => (
+            <div key={sale.id || i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: i === recent.length - 1 ? "none" : `1px dashed ${LINE}`, flexWrap: "wrap" }}>
+              <div style={{ flex: 1, minWidth: 150 }}>
+                <div style={{ fontWeight: 800, fontSize: 13, color: INK }}>
+                  {sale.folio ? `#${String(sale.folio).padStart(5, "0")} · ` : ""}{sale.ref}
+                </div>
+                <div style={{ fontSize: 11, color: MUTED }}>
+                  {new Date(sale.time).toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })} · {methodLabel(sale)}
+                </div>
+              </div>
+              <div style={{ fontWeight: 800, fontSize: 14, color: INK }}>{money(sale.total)}</div>
+              <button
+                onClick={() => onView(sale)}
+                style={{ padding: "6px 12px", borderRadius: 20, border: `1.5px solid ${ORANGE}`, background: "rgba(232,134,46,0.10)", color: ORANGE, fontWeight: 800, fontSize: 11.5, cursor: "pointer" }}
+              >
+                Ver / Reimprimir
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+// Cuenta para que el cliente revise su consumo ANTES de pagar.
+// Solo se ve en pantalla: no imprime, no genera factura/folio, no cobra ni cierra la mesa.
+function CuentaPreviewModal({ o, discount, tip, onClose }) {
+  const INK = "#1a1410";
+  const ORANGE = "#E8862E";
+  const MUTED = "#8a7a63";
+  const LINE = "#E5D9C3";
+  const subtotal = orderTotal(o.items);
+  const dv = discount && discount.value > 0 ? discount : null;
+  const discountAmt = dv ? (dv.type === "percent" ? Math.round(subtotal * (dv.value / 100)) : Math.min(dv.value, subtotal)) : 0;
+  const tipAmt = Number(tip) || 0;
+  const total = Math.max(0, subtotal - discountAmt) + tipAmt;
+  const itemCount = o.items.reduce((s, it) => s + it.qty, 0);
+  const now = new Date();
+  const fecha = `${now.toLocaleDateString("es-NI")} ${now.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`;
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(20,14,8,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 12 }}>
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap');`}</style>
+      <div style={{ background: "#FBF7EA", borderRadius: 18, width: "100%", maxWidth: 420, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)", border: `1px solid ${LINE}`, fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", padding: "8px 10px 0", flexShrink: 0 }}>
+          <button onClick={onClose} title="Cerrar" style={{ width: 30, height: 30, borderRadius: "50%", border: `1px solid ${LINE}`, background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: INK }}>
+            <X size={15} />
+          </button>
+        </div>
+        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: "0 16px 14px" }}>
+          <div style={{ textAlign: "center", marginBottom: 12 }}>
+            <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 21, color: ORANGE, lineHeight: 1.15 }}>El Sabor de lo Nuestro</div>
+            <div style={{ fontSize: 10, letterSpacing: 4, fontWeight: 800, color: INK, marginTop: 3 }}>MASATEPE</div>
+            <div style={{ margin: "10px auto 0", display: "inline-block", background: INK, color: "#fff", fontWeight: 800, fontSize: 11, letterSpacing: 2, padding: "4px 14px", borderRadius: 20 }}>CUENTA</div>
+            <div style={{ fontSize: 12.5, color: INK, fontWeight: 800, marginTop: 8 }}>{o.label}</div>
+            <div style={{ fontSize: 11, color: MUTED, marginTop: 1 }}>{fecha} · {itemCount} {itemCount === 1 ? "artículo" : "artículos"}</div>
+          </div>
+          <div style={{ background: "#fff", border: `1px solid ${LINE}`, borderRadius: 12, padding: "6px 14px" }}>
+            {o.items.map((it, i) => (
+              <div key={`${it.menuId}-${i}`} style={{ padding: "8px 0", borderBottom: i === o.items.length - 1 ? "none" : `1px dashed ${LINE}` }}>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 8, color: INK }}>
+                  <span style={{ fontWeight: 800, color: ORANGE, minWidth: 26, fontSize: 14 }}>{it.qty}×</span>
+                  <span style={{ flex: 1, fontWeight: 700, fontSize: 14, lineHeight: 1.25 }}>{it.name}</span>
+                  <span style={{ fontWeight: 800, fontSize: 14, whiteSpace: "nowrap" }}>{money(it.price * it.qty)}</span>
+                </div>
+                {it.qty > 1 && <div style={{ fontSize: 10.5, color: MUTED, marginLeft: 34 }}>{money(it.price)} c/u</div>}
+                {it.notes && <div style={{ fontSize: 11, color: ORANGE, fontStyle: "italic", marginLeft: 34 }}>↳ {it.notes}</div>}
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: 12, fontSize: 13, color: INK }}>
+            {(discountAmt > 0 || tipAmt > 0) && (
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 2px" }}><span>Subtotal</span><span style={{ fontWeight: 700 }}>{money(subtotal)}</span></div>
+            )}
+            {discountAmt > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 2px", color: "#D1453A" }}>
+                <span>Descuento ({dv.type === "percent" ? `${dv.value}%` : money(dv.value)})</span><span style={{ fontWeight: 700 }}>-{money(discountAmt)}</span>
+              </div>
+            )}
+            {tipAmt > 0 && (
+              <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 2px" }}><span>Propina</span><span style={{ fontWeight: 700 }}>{money(tipAmt)}</span></div>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8, padding: "12px 16px", borderRadius: 12, background: INK, color: "#fff" }}>
+              <span style={{ fontWeight: 800, letterSpacing: 2, fontSize: 12 }}>TOTAL A PAGAR</span>
+              <span style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 24 }}>{money(total)}</span>
+            </div>
+          </div>
+          <div style={{ textAlign: "center", fontSize: 10.5, color: MUTED, fontStyle: "italic", marginTop: 12 }}>
+            Cuenta para revisión del cliente — aún no es un recibo ni factura.
+          </div>
+        </div>
+        <div style={{ padding: 10, borderTop: `1px solid ${LINE}`, flexShrink: 0, background: "#FBF7EA" }}>
+          <button onClick={onClose} style={{ width: "100%", padding: 12, borderRadius: 10, border: "none", background: INK, color: "#fff", cursor: "pointer", fontWeight: 800, fontSize: 14 }}>Cerrar cuenta</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 function cajaInp(line, cream) {
   return { padding: 9, borderRadius: 9, border: `1px solid ${line}`, background: "rgba(18,161,0,0.03)", color: cream, fontSize: 13, fontFamily: "inherit" };
 }
-
 function ChangePin({ current, onChange }) {
   const [oldPin, setOldPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [err, setErr] = useState("");
   return (
-    <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 10, padding: 12, marginBottom: 16, maxWidth: 320 }}>
+    <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 10, padding: 12, marginBottom: 16, maxWidth: 320 }}>
       <p style={{ fontSize: 12, fontWeight: 700, margin: "0 0 8px" }}>Cambiar PIN de caja</p>
       <input placeholder="PIN actual" type="password" value={oldPin} onChange={(e) => setOldPin(e.target.value)} style={inp} />
       <input placeholder="PIN nuevo" type="password" value={newPin} onChange={(e) => setNewPin(e.target.value)} style={{ ...inp, marginTop: 6 }} />
@@ -4433,7 +4251,6 @@ function ChangePin({ current, onChange }) {
     </div>
   );
 }
-
 function DeliveryElapsed({ createdAtMs }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -4445,21 +4262,19 @@ function DeliveryElapsed({ createdAtMs }) {
   return (
     <span style={{
       display: "inline-flex", alignItems: "center", gap: 4, fontSize: 11, fontWeight: 800, padding: "3px 10px", borderRadius: 20,
-      background: urgent ? "rgba(248,113,113,0.18)" : "rgba(18,161,0,0.08)", color: urgent ? "#C0392B" : "#6B7A63",
+      background: urgent ? "rgba(248,113,113,0.18)" : "rgba(18,161,0,0.08)", color: urgent ? "#C0392B" : "#5C7A3D",
     }}>
       ⏱ {mins} min
     </span>
   );
 }
-
 const ENCARGO_STATUS = {
   pendiente: { label: "Pendiente", icon: "🕓", color: "#E8862E", bg: "rgba(232,163,61,0.14)" },
   confirmado: { label: "Confirmado", icon: "✅", color: "#3E7FD9", bg: "rgba(62,127,217,0.14)" },
   listo: { label: "Listo para entregar", icon: "📦", color: "#27AE60", bg: "rgba(74,222,128,0.14)" },
-  entregado: { label: "Entregado", icon: "🏁", color: "#6B7A63", bg: "rgba(168,151,126,0.14)" },
+  entregado: { label: "Entregado", icon: "🏁", color: "#5C7A3D", bg: "rgba(168,151,126,0.14)" },
   cancelado: { label: "Cancelado", icon: "🚫", color: "#C0392B", bg: "rgba(248,113,113,0.14)" },
 };
-
 function printEncargoReceipt(e, total, balance) {
   const deposit = Number(e.deposit) || 0;
   const eventDateObj = new Date(e.eventDate + "T12:00:00");
@@ -4467,7 +4282,6 @@ function printEncargoReceipt(e, total, balance) {
   const itemsHtml = e.items && e.items.length
     ? e.items.map((it) => `<div class="row"><span>${it.special ? "⭐ " : ""}${it.qty}x ${it.name}</span><span>${money(it.price * it.qty)}</span></div>`).join("")
     : `<div class="row"><span>Total estimado del encargo</span><span>${money(total)}</span></div>`;
-
   const html = `
     <html><head><title>Comprobante de Encargo</title><style>
       body { font-family: Arial, Helvetica, sans-serif; font-size: 13px; padding: 26px; color: #000000; }
@@ -4478,13 +4292,13 @@ function printEncargoReceipt(e, total, balance) {
       .title { text-align: center; background: #000000; color: #12A100; font-weight: 800; padding: 9px; border-radius: 8px; letter-spacing: 1px; margin-bottom: 18px; font-size: 13px; }
       .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed #ddd; font-size: 13px; }
       .row strong { font-weight: 800; }
-      .section-title { font-weight: 800; font-size: 11px; text-transform: uppercase; color: #6B7A63; margin: 18px 0 4px; letter-spacing: 0.5px; }
+      .section-title { font-weight: 800; font-size: 11px; text-transform: uppercase; color: #8a7a63; margin: 18px 0 4px; letter-spacing: 0.5px; }
       .pos { color: #2E7D32; font-weight: 700; }
       .neg { color: #D1453A; font-weight: 700; }
       .big { font-size: 20px; font-weight: 800; text-align: center; margin: 18px 0; background: #12A100; padding: 16px; border-radius: 10px; letter-spacing: 0.5px; }
-      .note { margin-top: 14px; font-size: 12px; color: #33442B; background: #F7FAF3; border-radius: 8px; padding: 10px 12px; }
+      .note { margin-top: 14px; font-size: 12px; color: #5a4c3a; background: #FBF6EC; border-radius: 8px; padding: 10px 12px; }
       .sign { margin-top: 55px; display: flex; justify-content: space-between; gap: 24px; }
-      .sign div { flex: 1; text-align: center; border-top: 1px solid #333; padding-top: 6px; font-size: 11px; color: #33442B; }
+      .sign div { flex: 1; text-align: center; border-top: 1px solid #333; padding-top: 6px; font-size: 11px; color: #5a4c3a; }
       @page { margin: 14mm; }
     </style></head><body>
       <div class="header">
@@ -4493,36 +4307,28 @@ function printEncargoReceipt(e, total, balance) {
       </div>
       <div class="sub">MASATEPE · MASAYA · NICARAGUA</div>
       <div class="title">COMPROBANTE DE ENCARGO</div>
-
       <div class="row"><span>Cliente</span><strong>${e.customer}</strong></div>
       ${e.phone ? `<div class="row"><span>Teléfono</span><span>${e.phone}</span></div>` : ""}
       <div class="row"><span>Fecha del encargo</span><span>${fechaLabel}${e.eventTime ? ` · ${e.eventTime}` : ""}</span></div>
       <div class="row"><span>Entrega</span><span>${e.fulfillment === "entrega" ? `Se entrega${e.address ? ` — ${e.address}` : ""}` : "Cliente recoge"}</span></div>
-
       <div class="section-title">Pedido</div>
       ${itemsHtml}
       ${e.description ? `<div class="note">📝 ${e.description}</div>` : ""}
-
       <div class="section-title">Pago</div>
       <div class="row"><span>Total</span><strong>${money(total)}</strong></div>
       <div class="row"><span>Anticipo recibido</span><span class="pos">${money(deposit)}</span></div>
       <div class="row"><span>Saldo pendiente</span><span class="${balance > 0 ? "neg" : "pos"}">${money(balance)}</span></div>
-
       <div class="big">SALDO A COBRAR: ${money(balance)}</div>
-
       ${e.notes ? `<div class="note">Notas internas: ${e.notes}</div>` : ""}
-
       <div class="sign">
         <div>Firma del cliente</div>
         <div>Firma del negocio</div>
       </div>
-
       <div style="text-align:center;font-size:10px;color:#888;margin-top:26px;">Generado el ${new Date().toLocaleString("es-NI")}</div>
       ${brandLogoFooterHtml()}
     </body></html>`;
   printHtml58(html);
 }
-
 function printEncargoCancelReceipt(e, total, paid, refunded) {
   const eventDateObj = new Date(e.eventDate + "T12:00:00");
   const fechaLabel = eventDateObj.toLocaleDateString("es-NI", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -4536,13 +4342,13 @@ function printEncargoCancelReceipt(e, total, paid, refunded) {
       .title { text-align: center; background: #8a1010; color: #fff; font-weight: 800; padding: 9px; border-radius: 8px; letter-spacing: 1px; margin-bottom: 18px; font-size: 13px; }
       .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed #ddd; font-size: 13px; }
       .row strong { font-weight: 800; }
-      .section-title { font-weight: 800; font-size: 11px; text-transform: uppercase; color: #6B7A63; margin: 18px 0 4px; letter-spacing: 0.5px; }
+      .section-title { font-weight: 800; font-size: 11px; text-transform: uppercase; color: #8a7a63; margin: 18px 0 4px; letter-spacing: 0.5px; }
       .pos { color: #2E7D32; font-weight: 700; }
       .neg { color: #D1453A; font-weight: 700; }
       .big { font-size: 18px; font-weight: 800; text-align: center; margin: 18px 0; background: #000000; padding: 16px; border-radius: 10px; letter-spacing: 0.3px; }
-      .note { margin-top: 14px; font-size: 12px; color: #33442B; background: #F7FAF3; border-radius: 8px; padding: 10px 12px; }
+      .note { margin-top: 14px; font-size: 12px; color: #5a4c3a; background: #FBF6EC; border-radius: 8px; padding: 10px 12px; }
       .sign { margin-top: 55px; display: flex; justify-content: space-between; gap: 24px; }
-      .sign div { flex: 1; text-align: center; border-top: 1px solid #333; padding-top: 6px; font-size: 11px; color: #33442B; }
+      .sign div { flex: 1; text-align: center; border-top: 1px solid #333; padding-top: 6px; font-size: 11px; color: #5a4c3a; }
       @page { margin: 14mm; }
     </style></head><body>
       <div class="header">
@@ -4551,31 +4357,26 @@ function printEncargoCancelReceipt(e, total, paid, refunded) {
       </div>
       <div class="sub">MASATEPE · MASAYA · NICARAGUA</div>
       <div class="title">⚠️ COMPROBANTE DE CANCELACIÓN</div>
-
       <div class="row"><span>Cliente</span><strong>${e.customer}</strong></div>
       ${e.phone ? `<div class="row"><span>Teléfono</span><span>${e.phone}</span></div>` : ""}
       <div class="row"><span>Fecha que tenía el encargo</span><span>${fechaLabel}${e.eventTime ? ` · ${e.eventTime}` : ""}</span></div>
       <div class="row"><span>Total del pedido</span><span>${money(total)}</span></div>
       <div class="row"><span>Anticipo pagado</span><span class="pos">${money(paid)}</span></div>
       ${e.cancelReason ? `<div class="note">Motivo de cancelación: ${e.cancelReason}</div>` : ""}
-
       <div class="big">${paid > 0 ? (refunded ? `ANTICIPO DEVUELTO AL CLIENTE: ${money(paid)}` : `ANTICIPO RETENIDO POR EL NEGOCIO: ${money(paid)}`) : "SIN ANTICIPO PAGADO"}</div>
-
       <div class="sign">
         <div>Firma del cliente</div>
         <div>Firma del negocio</div>
       </div>
-
       <div style="text-align:center;font-size:10px;color:#888;margin-top:26px;">Generado el ${new Date().toLocaleString("es-NI")}</div>
       ${brandLogoFooterHtml()}
     </body></html>`;
   printHtml58(html);
 }
-
 function EncargoMenuItemRow({ menuItem, onAdd }) {
   const [qty, setQty] = useState(1);
   const CREAM = "#000000";
-  const MUTED = "#6B7A63";
+  const MUTED = "#5C7A3D";
   const LINE = "rgba(18,161,0,0.14)";
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(18,161,0,0.03)", border: `1px solid ${LINE}`, borderRadius: 10, padding: "7px 10px" }}>
@@ -4595,7 +4396,6 @@ function EncargoMenuItemRow({ menuItem, onAdd }) {
     </div>
   );
 }
-
 function EncargoPaymentForm({ onAdd }) {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("Efectivo");
@@ -4620,7 +4420,6 @@ function EncargoPaymentForm({ onAdd }) {
     </div>
   );
 }
-
 function EncargoSpecialItemForm({ onAdd }) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
@@ -4636,14 +4435,13 @@ function EncargoSpecialItemForm({ onAdd }) {
       <button
         disabled={!name.trim() || !price}
         onClick={() => { onAdd(name.trim(), Number(price), qty); setName(""); setPrice(""); setQty(1); }}
-        style={{ fontSize: 11.5, background: "linear-gradient(135deg, #16B800, #0B8A00)", color: "#fff", border: "none", borderRadius: 7, padding: "7px 12px", cursor: "pointer", fontWeight: 700, opacity: name.trim() && price ? 1 : 0.5 }}
+        style={{ fontSize: 11.5, background: "linear-gradient(135deg, #D1453A, #E8862E)", color: "#fff", border: "none", borderRadius: 7, padding: "7px 12px", cursor: "pointer", fontWeight: 700, opacity: name.trim() && price ? 1 : 0.5 }}
       >
         + Agregar especial
       </button>
     </div>
   );
 }
-
 const ENCARGO_MIN_DEPOSIT_PCT = 30;
 const ENCARGO_FILTER_DESCRIPTIONS = {
   activos: "Encargos en curso: todavía no se entregan ni se cancelan.",
@@ -4654,7 +4452,6 @@ const ENCARGO_FILTER_DESCRIPTIONS = {
   cancelado: "El cliente canceló el pedido.",
   all: "Todos los encargos registrados, sin filtrar.",
 };
-
 function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete, onAddItem, onChangeItemQty, onAddPayment, onDeletePayment, onCompleteDelivery }) {
   const [formOpen, setFormOpen] = useState(false);
   const [customer, setCustomer] = useState("");
@@ -4681,28 +4478,24 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
   const [cancelFor, setCancelFor] = useState(null);
   const [cancelReason, setCancelReason] = useState("");
   const [refundDeposit, setRefundDeposit] = useState(false);
-
   // Carrito del nuevo encargo (se arma con el menú antes de guardar)
   const [newItems, setNewItems] = useState([]);
   const [specialName, setSpecialName] = useState("");
   const [specialPrice, setSpecialPrice] = useState("");
   const [specialQty, setSpecialQty] = useState(1);
-
-  const INK = "#F3F6F0";
-  const CARD = "#FFFFFF";
-  const CARD2 = "#F7FAF3";
+  const INK = "#F2ECD8";
+  const CARD = "#FBF7EA";
+  const CARD2 = "#F5EEDC";
   const GOLD = "#12A100";
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
   const CREAM = "#000000";
-  const MUTED = "#6B7A63";
+  const MUTED = "#5C7A3D";
   const LINE = "rgba(18,161,0,0.14)";
   const BLUE = "#3E7FD9";
   const fieldStyle = { padding: 9, fontSize: 13, borderRadius: 9, border: `1px solid ${LINE}`, background: "rgba(18,161,0,0.04)", color: CREAM, boxSizing: "border-box" };
-
   const todayStr = new Date().toDateString();
   const in7days = new Date(); in7days.setDate(in7days.getDate() + 7);
-
   function encargoTotal(e) {
     return e.items && e.items.length ? orderTotal(e.items) : (Number(e.manualTotal) || 0);
   }
@@ -4726,7 +4519,6 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
     setSpecialName(""); setSpecialPrice(""); setSpecialQty(1);
   }
   const newCartTotal = orderTotal(newItems);
-
   const activeList = encargos.filter((e) => e.status !== "entregado" && e.status !== "cancelado");
   const pendientesCount = encargos.filter((e) => e.status === "pendiente").length;
   const hoyCount = encargos.filter((e) => e.status !== "cancelado" && new Date(e.eventDate + "T12:00:00").toDateString() === todayStr).length;
@@ -4736,13 +4528,11 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
     return d >= new Date(new Date().toDateString()) && d <= in7days;
   }).length;
   const pendingBalance = activeList.reduce((sum, e) => sum + Math.max(0, encargoTotal(e) - paidAmount(e)), 0);
-
   const in3days = new Date(); in3days.setDate(in3days.getDate() + 3); in3days.setHours(23, 59, 59, 999);
   const proximosPorCobrar = activeList
     .filter((e) => Math.max(0, encargoTotal(e) - paidAmount(e)) > 0 && new Date(e.eventDate + "T12:00:00") <= in3days)
     .slice()
     .sort((a, b) => new Date(a.eventDate) - new Date(b.eventDate));
-
   const filtered = encargos
     .filter((e) => {
       if (statusFilter === "activos") return e.status !== "entregado" && e.status !== "cancelado";
@@ -4751,7 +4541,6 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
     })
     .slice()
     .sort((a, b) => new Date(a.eventDate + "T" + (a.eventTime || "00:00")) - new Date(b.eventDate + "T" + (b.eventTime || "00:00")));
-
   const filterCounts = {
     activos: encargos.filter((e) => e.status !== "entregado" && e.status !== "cancelado").length,
     pendiente: encargos.filter((e) => e.status === "pendiente").length,
@@ -4761,31 +4550,27 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
     cancelado: encargos.filter((e) => e.status === "cancelado").length,
     all: encargos.length,
   };
-
   function submitNew() {
     if (!customer.trim() || !eventDate) return;
     onAdd({ customer: customer.trim(), phone: phone.trim(), eventDate, eventTime, fulfillment, address: address.trim(), description: description.trim(), items: newItems, manualTotal, deposit, depositMethod, notes: notes.trim() });
     setCustomer(""); setPhone(""); setEventTime(""); setAddress(""); setDescription(""); setManualTotal(""); setDeposit(""); setDepositMethod("Efectivo"); setNotes(""); setNewItems([]); setFormOpen(false);
   }
-
   const newFormTotal = newItems.length ? newCartTotal : (Number(manualTotal) || 0);
   const suggestedMinDeposit = Math.ceil((newFormTotal * ENCARGO_MIN_DEPOSIT_PCT) / 100);
-
   return (
     <div style={{ fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
         @keyframes encFadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
         .enc-card { animation: encFadeUp 0.35s ease; transition: transform 0.15s ease, box-shadow 0.15s ease; }
-        .enc-card:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(20,33,15,0.14); }
+        .enc-card:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(0,0,0,0.4); }
         .enc-filter-btn { transition: transform 0.15s ease, box-shadow 0.15s ease; }
         .enc-filter-btn:hover { transform: translateY(-1px); }
       `}</style>
-
       <div style={{
-        background: `linear-gradient(150deg, #FFFFFF 0%, #F1F8EB 100%)`,
+        background: `linear-gradient(160deg, ${INK}, #211710 60%, ${INK})`,
         borderRadius: 22, padding: "26px 28px", marginBottom: 22, position: "relative", overflow: "hidden",
-        boxShadow: "0 10px 30px rgba(20,33,15,0.08)", border: `1px solid ${LINE}`,
+        boxShadow: "0 18px 40px rgba(0,0,0,0.35)", border: `1px solid ${LINE}`,
       }}>
         <div style={{ position: "absolute", top: -60, right: -60, width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle, rgba(18,161,0,0.10), transparent 70%)" }} />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14, position: "relative" }}>
@@ -4798,12 +4583,11 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
           </div>
           <button
             onClick={() => setFormOpen((f) => !f)}
-            style={{ padding: "12px 20px", borderRadius: 12, cursor: "pointer", fontWeight: 800, fontSize: 13.5, background: formOpen ? "rgba(18,161,0,0.06)" : `linear-gradient(135deg, #16B800, #0B8A00)`, color: formOpen ? CREAM : "#fff", boxShadow: formOpen ? "none" : "0 8px 20px rgba(18,161,0,0.3)", border: formOpen ? `1px solid ${LINE}` : "none" }}
+            style={{ padding: "12px 20px", borderRadius: 12, cursor: "pointer", fontWeight: 800, fontSize: 13.5, background: formOpen ? "rgba(18,161,0,0.06)" : `linear-gradient(135deg, ${EMBER}, ${AMBER})`, color: formOpen ? CREAM : "#fff", boxShadow: formOpen ? "none" : "0 8px 20px rgba(193,39,45,0.3)", border: formOpen ? `1px solid ${LINE}` : "none" }}
           >
             {formOpen ? "✕ Cerrar" : "➕ Nuevo encargo"}
           </button>
         </div>
-
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12, marginTop: 22, position: "relative" }}>
           {[
             { label: "PENDIENTES DE CONFIRMAR", value: pendientesCount, accent: AMBER },
@@ -4818,7 +4602,6 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
           ))}
         </div>
       </div>
-
       {proximosPorCobrar.length > 0 && (
         <div style={{ background: "rgba(232,163,61,0.08)", border: `1px solid ${AMBER}`, borderRadius: 16, padding: "14px 18px", marginBottom: 20 }}>
           <div style={{ fontWeight: 800, fontSize: 13, color: AMBER, marginBottom: 8 }}>🔔 Saldos por cobrar — evento en 3 días o menos</div>
@@ -4836,9 +4619,8 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
           </div>
         </div>
       )}
-
       {formOpen && (
-        <div style={{ background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: `1px solid ${LINE}`, borderRadius: 18, padding: 20, marginBottom: 22, boxShadow: "0 10px 28px rgba(20,33,15,0.1)" }}>
+        <div style={{ background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: `1px solid ${LINE}`, borderRadius: 18, padding: 20, marginBottom: 22, boxShadow: "0 12px 30px rgba(0,0,0,0.3)" }}>
           <div style={{ fontWeight: 800, fontSize: 15, marginBottom: 14, color: CREAM, fontFamily: "'Fraunces', serif" }}>➕ Registrar nuevo encargo</div>
           <div style={{ fontSize: 11, textTransform: "uppercase", fontWeight: 800, color: GOLD, letterSpacing: 1, marginBottom: 8 }}>1. Datos del cliente</div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
@@ -4856,7 +4638,6 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
               <input placeholder="Dirección de entrega" value={address} onChange={(e) => setAddress(e.target.value)} style={{ ...fieldStyle, maxWidth: 240 }} />
             )}
           </div>
-
           <div style={{ fontSize: 11, textTransform: "uppercase", fontWeight: 800, color: GOLD, letterSpacing: 1, marginBottom: 8 }}>2. Armá el pedido con el menú</div>
           <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 14, marginBottom: 18 }}>
             <div style={{ background: "rgba(18,161,0,0.02)", border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, maxHeight: 320, overflowY: "auto" }}>
@@ -4883,14 +4664,13 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
                   <button
                     disabled={!specialName.trim() || !specialPrice}
                     onClick={addSpecialToNewCart}
-                    style={{ fontSize: 11.5, background: `linear-gradient(135deg, #16B800, #0B8A00)`, color: "#fff", border: "none", borderRadius: 7, padding: "7px 12px", cursor: "pointer", fontWeight: 700, opacity: specialName.trim() && specialPrice ? 1 : 0.5 }}
+                    style={{ fontSize: 11.5, background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, color: "#fff", border: "none", borderRadius: 7, padding: "7px 12px", cursor: "pointer", fontWeight: 700, opacity: specialName.trim() && specialPrice ? 1 : 0.5 }}
                   >
                     + Agregar especial
                   </button>
                 </div>
               </div>
             </div>
-
             <div style={{ background: `linear-gradient(175deg, ${INK}, #1a140e)`, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14, color: CREAM, display: "flex", flexDirection: "column" }}>
               <div style={{ fontSize: 11, fontWeight: 800, color: GOLD, letterSpacing: 0.5, marginBottom: 10 }}>🧾 PEDIDO DEL ENCARGO</div>
               {newItems.length === 0 ? (
@@ -4915,7 +4695,6 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
               </div>
             </div>
           </div>
-
           <div style={{ fontSize: 11, textTransform: "uppercase", fontWeight: 800, color: GOLD, letterSpacing: 1, marginBottom: 8 }}>3. Detalles adicionales (opcional)</div>
           <textarea
             placeholder="Notas del pedido, aclaraciones, decoración, etc."
@@ -4944,13 +4723,12 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
           <button
             disabled={!customer.trim() || !eventDate}
             onClick={submitNew}
-            style={{ padding: "12px 24px", border: "none", borderRadius: 10, background: `linear-gradient(135deg, #16B800, #0B8A00)`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: customer.trim() && eventDate ? 1 : 0.5, fontSize: 14, boxShadow: "0 8px 20px rgba(18,161,0,0.3)" }}
+            style={{ padding: "12px 24px", border: "none", borderRadius: 10, background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: customer.trim() && eventDate ? 1 : 0.5, fontSize: 14, boxShadow: "0 8px 20px rgba(193,39,45,0.3)" }}
           >
             Guardar encargo{(newItems.length > 0 || manualTotal) ? ` — ${money(newFormTotal)}` : ""}
           </button>
         </div>
       )}
-
       <div style={{ background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: `1px solid ${LINE}`, borderRadius: 16, padding: "14px 16px", marginBottom: 18 }}>
         <div style={{ fontSize: 10, fontWeight: 800, color: MUTED, letterSpacing: 1, marginBottom: 10, textTransform: "uppercase" }}>Filtrar por estado</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -4986,9 +4764,7 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
         </div>
         <div style={{ fontSize: 11, color: MUTED, marginTop: 10, fontStyle: "italic" }}>ℹ️ {ENCARGO_FILTER_DESCRIPTIONS[statusFilter]}</div>
       </div>
-
       {filtered.length === 0 && <p style={{ color: MUTED, fontSize: 13 }}>No hay encargos en esta categoría.</p>}
-
       <div style={{ display: "grid", gap: 14 }}>
         {filtered.map((e) => {
           const st = ENCARGO_STATUS[e.status] || ENCARGO_STATUS.pendiente;
@@ -5002,7 +4778,7 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
           return (
             <div key={e.id} className="enc-card" style={{
               background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: isPast ? `2px solid ${EMBER}` : `1px solid ${LINE}`,
-              borderRadius: 18, overflow: "hidden", boxShadow: "0 8px 22px rgba(20,33,15,0.09)",
+              borderRadius: 18, overflow: "hidden", boxShadow: "0 10px 24px rgba(0,0,0,0.25)",
             }}>
               <div style={{ height: 4, background: `linear-gradient(90deg, ${st.color}, ${AMBER})` }} />
               <div style={{ padding: 18 }}>
@@ -5026,9 +4802,7 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
                     {st.icon} {st.label}
                   </span>
                 </div>
-
                 {e.description && <div style={{ fontSize: 13, color: CREAM, background: "rgba(18,161,0,0.03)", border: `1px solid ${LINE}`, borderRadius: 10, padding: "9px 13px", marginBottom: 12 }}>{e.description}</div>}
-
                 {e.items.length > 0 && (
                   <div style={{ marginBottom: 12 }}>
                     {e.items.map((it) => (
@@ -5043,13 +4817,11 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
                     ))}
                   </div>
                 )}
-
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
                   <button onClick={() => setItemPickerFor(itemPickerFor === e.id ? null : e.id)} style={{ fontSize: 11.5, background: "rgba(18,161,0,0.04)", border: `1px solid ${LINE}`, borderRadius: 8, padding: "6px 11px", cursor: "pointer", color: CREAM, fontWeight: 700 }}>
                     🍽️ {itemPickerFor === e.id ? "Cerrar menú" : "Agregar platillos del menú"}
                   </button>
                 </div>
-
                 {itemPickerFor === e.id && (
                   <div style={{ background: "rgba(18,161,0,0.02)", border: `1px solid ${LINE}`, borderRadius: 12, padding: 12, marginBottom: 14, maxHeight: 260, overflowY: "auto" }}>
                     <div style={{ fontSize: 11, color: MUTED, marginBottom: 10 }}>Poné la cantidad que encargaron de cada platillo y tocá "Agregar" — el sistema calcula el total con el precio del menú.</div>
@@ -5073,7 +4845,6 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
                     </div>
                   </div>
                 )}
-
                 <div style={{ marginBottom: 14 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                     <div style={{ fontSize: 10.5, fontWeight: 800, color: MUTED, letterSpacing: 0.5 }}>💰 ABONOS REGISTRADOS</div>
@@ -5107,7 +4878,6 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
                     </div>
                   )}
                 </div>
-
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, borderTop: `1px solid ${LINE}`, paddingTop: 14 }}>
                   <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
                     <div>
@@ -5169,7 +4939,6 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
                     </button>
                   </div>
                 </div>
-
                 {deliverFor === e.id && (
                   <div style={{ marginTop: 12, padding: 12, background: "rgba(232,163,61,0.08)", border: `1px solid ${AMBER}`, borderRadius: 10 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: AMBER, marginBottom: 8 }}>
@@ -5181,14 +4950,13 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
                       ))}
                       <button
                         onClick={() => { onCompleteDelivery(e.id, deliverMethod); setDeliverFor(null); }}
-                        style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: `linear-gradient(135deg, #16B800, #0B8A00)`, color: "#fff", fontWeight: 800, fontSize: 12, cursor: "pointer" }}
+                        style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, color: "#fff", fontWeight: 800, fontSize: 12, cursor: "pointer" }}
                       >
                         Confirmar entrega y cobro
                       </button>
                     </div>
                   </div>
                 )}
-
                 {cancelFor === e.id && (
                   <div style={{ marginTop: 12, padding: 12, background: ENCARGO_STATUS.cancelado.bg, border: `1px solid ${ENCARGO_STATUS.cancelado.color}`, borderRadius: 10 }}>
                     <div style={{ fontSize: 12, fontWeight: 700, color: ENCARGO_STATUS.cancelado.color, marginBottom: 8 }}>
@@ -5230,29 +4998,25 @@ function EncargosView({ encargos, menuItems, menuCats, onAdd, onUpdate, onDelete
     </div>
   );
 }
-
 function DeliveryView({ deliveries, onNew, onOpen }) {
   const [search, setSearch] = useState("");
   const [sortOldest, setSortOldest] = useState(true);
-
-  const INK = "#F3F6F0";
-  const CARD = "#FFFFFF";
-  const CARD2 = "#F7FAF3";
+  const INK = "#F2ECD8";
+  const CARD = "#FBF7EA";
+  const CARD2 = "#F5EEDC";
   const GOLD = "#12A100";
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
   const CREAM = "#000000";
-  const MUTED = "#6B7A63";
+  const MUTED = "#5C7A3D";
   const LINE = "rgba(18,161,0,0.14)";
   const BLUE = "#3E7FD9";
-
   const activos = deliveries.filter((d) => d.kitchenStatus !== "entregado");
   const filtered = activos.filter((d) => d.customer.toLowerCase().includes(search.toLowerCase()));
   const sorted = filtered.slice().sort((a, b) => sortOldest ? a.id - b.id : b.id - a.id);
   const delivery = sorted.filter((d) => d.type !== "pickup");
   const pickup = sorted.filter((d) => d.type === "pickup");
   const listos = activos.filter((d) => d.kitchenStatus === "listo").length;
-
   function sendDispatchWhatsapp(d, e) {
     e.stopPropagation();
     const digits = (d.phone || "").replace(/[^0-9]/g, "");
@@ -5265,7 +5029,6 @@ function DeliveryView({ deliveries, onNew, onOpen }) {
     const digits = (d.phone || "").replace(/[^0-9]/g, "");
     if (digits) window.open(`tel:${digits}`, "_self");
   }
-
   function Section({ title, icon, list, showDispatch, accent }) {
     return (
       <div style={{ marginBottom: 26 }}>
@@ -5285,7 +5048,7 @@ function DeliveryView({ deliveries, onNew, onOpen }) {
                 cursor: "pointer", background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: `1px solid ${LINE}`,
                 borderRadius: 18, overflow: "hidden", transition: "transform 0.15s ease, box-shadow 0.15s ease",
               }}
-              onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 14px 30px rgba(20,33,15,0.14)"; }}
+              onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 16px 34px rgba(0,0,0,0.4)"; }}
               onMouseLeave={(e) => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "none"; }}
               >
                 <div style={{ height: 4, background: `linear-gradient(90deg, ${st.icon === "✅" ? "#27AE60" : accent}, ${AMBER})` }} />
@@ -5327,7 +5090,6 @@ function DeliveryView({ deliveries, onNew, onOpen }) {
       </div>
     );
   }
-
   return (
     <div style={{ fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
       <style>{`
@@ -5335,12 +5097,11 @@ function DeliveryView({ deliveries, onNew, onOpen }) {
         @keyframes delFadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes delPulseDot { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
       `}</style>
-
       {/* HERO */}
       <div style={{
-        background: `linear-gradient(150deg, #FFFFFF 0%, #F1F8EB 100%)`,
+        background: `linear-gradient(160deg, ${INK}, #211710 60%, ${INK})`,
         borderRadius: 22, padding: "26px 28px", marginBottom: 22, position: "relative", overflow: "hidden",
-        boxShadow: "0 10px 30px rgba(20,33,15,0.08)", border: `1px solid ${LINE}`,
+        boxShadow: "0 18px 40px rgba(0,0,0,0.35)", border: `1px solid ${LINE}`,
       }}>
         <div style={{ position: "absolute", top: -60, right: -60, width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle, rgba(18,161,0,0.10), transparent 70%)" }} />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14, position: "relative" }}>
@@ -5352,11 +5113,10 @@ function DeliveryView({ deliveries, onNew, onOpen }) {
             <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 30, margin: 0, color: CREAM, letterSpacing: 0.2 }}>Delivery &amp; Para llevar</h2>
             <div style={{ fontSize: 12, color: MUTED, marginTop: 3 }}>{RESTAURANT_NAME}</div>
           </div>
-          <button onClick={onNew} style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 20px", border: "none", borderRadius: 12, background: `linear-gradient(135deg, #16B800, #0B8A00)`, color: "#fff", fontWeight: 800, cursor: "pointer", boxShadow: "0 8px 20px rgba(18,161,0,0.3)" }}>
+          <button onClick={onNew} style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 20px", border: "none", borderRadius: 12, background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, color: "#fff", fontWeight: 800, cursor: "pointer", boxShadow: "0 8px 20px rgba(193,39,45,0.3)" }}>
             <Plus size={16} /> Nuevo pedido
           </button>
         </div>
-
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginTop: 22, position: "relative" }}>
           {[
             { label: "PEDIDOS ACTIVOS", value: activos.length, accent: GOLD },
@@ -5371,7 +5131,6 @@ function DeliveryView({ deliveries, onNew, onOpen }) {
           ))}
         </div>
       </div>
-
       {activos.length > 0 && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20, alignItems: "center" }}>
           <input placeholder="🔍 Buscar por cliente..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ padding: 9, borderRadius: 9, border: `1px solid ${LINE}`, background: CARD, color: CREAM, fontSize: 13, maxWidth: 220 }} />
@@ -5380,7 +5139,6 @@ function DeliveryView({ deliveries, onNew, onOpen }) {
           </button>
         </div>
       )}
-
       {activos.length === 0 && (
         <div style={{ textAlign: "center", padding: "60px 20px", color: MUTED, background: CARD, borderRadius: 20, border: `1px dashed ${LINE}` }}>
           <div style={{ fontSize: 40, marginBottom: 10 }}>🛵</div>
@@ -5396,23 +5154,20 @@ function DeliveryView({ deliveries, onNew, onOpen }) {
     </div>
   );
 }
-
 function NewDeliveryModal({ onCreate, onClose, pickupCount }) {
   const [type, setType] = useState("delivery");
   const [customer, setCustomer] = useState("");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
   const valid = type === "delivery" ? customer && address : true;
-
-  const INK = "#F3F6F0";
-  const CARD = "#FFFFFF";
+  const INK = "#F2ECD8";
+  const CARD = "#FBF7EA";
   const GOLD = "#12A100";
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
   const CREAM = "#000000";
-  const MUTED = "#6B7A63";
+  const MUTED = "#5C7A3D";
   const LINE = "rgba(18,161,0,0.14)";
-
   function handleCreate() {
     if (type === "pickup") {
       onCreate({ type: "pickup", customer: `Para llevar #${pickupCount + 1}`, phone: "", address: "" });
@@ -5420,15 +5175,14 @@ function NewDeliveryModal({ onCreate, onClose, pickupCount }) {
       onCreate({ type: "delivery", customer, phone, address });
     }
   }
-
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50, padding: 16, fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&display=swap');`}</style>
       <div style={{ background: `linear-gradient(175deg, ${CARD}, ${INK})`, border: `1px solid ${LINE}`, borderRadius: 20, width: "100%", maxWidth: 380, padding: 24, boxShadow: "0 24px 60px rgba(0,0,0,0.5)" }}>
         <h3 style={{ marginTop: 0, marginBottom: 16, fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 22, color: CREAM }}>Nuevo pedido</h3>
         <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-          <button onClick={() => setType("delivery")} style={{ flex: 1, padding: 12, borderRadius: 10, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 13, background: type === "delivery" ? `linear-gradient(135deg, #16B800, #0B8A00)` : "rgba(18,161,0,0.05)", color: type === "delivery" ? "#fff" : MUTED }}>🛵 Delivery</button>
-          <button onClick={() => setType("pickup")} style={{ flex: 1, padding: 12, borderRadius: 10, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 13, background: type === "pickup" ? `linear-gradient(135deg, #16B800, #0B8A00)` : "rgba(18,161,0,0.05)", color: type === "pickup" ? "#fff" : MUTED }}>🥡 Para llevar</button>
+          <button onClick={() => setType("delivery")} style={{ flex: 1, padding: 12, borderRadius: 10, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 13, background: type === "delivery" ? `linear-gradient(135deg, ${EMBER}, ${AMBER})` : "rgba(18,161,0,0.05)", color: type === "delivery" ? "#fff" : MUTED }}>🛵 Delivery</button>
+          <button onClick={() => setType("pickup")} style={{ flex: 1, padding: 12, borderRadius: 10, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 13, background: type === "pickup" ? `linear-gradient(135deg, ${EMBER}, ${AMBER})` : "rgba(18,161,0,0.05)", color: type === "pickup" ? "#fff" : MUTED }}>🥡 Para llevar</button>
         </div>
         {type === "delivery" ? (
           <>
@@ -5444,7 +5198,7 @@ function NewDeliveryModal({ onCreate, onClose, pickupCount }) {
         )}
         <div style={{ display: "flex", gap: 8, marginTop: 20 }}>
           <button onClick={onClose} style={{ flex: 1, padding: 11, borderRadius: 10, border: `1px solid ${LINE}`, background: "transparent", color: MUTED, cursor: "pointer", fontWeight: 700 }}>Cancelar</button>
-          <button disabled={!valid} onClick={handleCreate} style={{ flex: 1, padding: 11, borderRadius: 10, border: "none", background: `linear-gradient(135deg, #16B800, #0B8A00)`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: valid ? 1 : 0.5 }}>
+          <button disabled={!valid} onClick={handleCreate} style={{ flex: 1, padding: 11, borderRadius: 10, border: "none", background: `linear-gradient(135deg, ${EMBER}, ${AMBER})`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: valid ? 1 : 0.5 }}>
             Crear
           </button>
         </div>
@@ -5454,7 +5208,6 @@ function NewDeliveryModal({ onCreate, onClose, pickupCount }) {
 }
 function ClientesView({ salesLog }) {
   const [expanded, setExpanded] = useState(null);
-
   const customers = useMemo(() => {
     const map = {};
     salesLog.filter((s) => s.kind === "delivery" && s.ref).forEach((s) => {
@@ -5465,26 +5218,23 @@ function ClientesView({ salesLog }) {
     });
     return Object.values(map).sort((a, b) => b.total - a.total);
   }, [salesLog]);
-
   return (
     <div>
       <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 4 }}>👥 Historial de Clientes</h2>
-      <p style={{ fontSize: 12, color: "#6B7A63", marginTop: 0, marginBottom: 16 }}>
+      <p style={{ fontSize: 12, color: "#8a7a63", marginTop: 0, marginBottom: 16 }}>
         Agrupa automáticamente los pedidos de Delivery y Para llevar por nombre de cliente, con lo que ha comprado cada vez.
       </p>
-
       {customers.length === 0 && (
-        <div style={{ textAlign: "center", padding: "50px 20px", color: "#6B7A63" }}>
+        <div style={{ textAlign: "center", padding: "50px 20px", color: "#8a7a63" }}>
           <div style={{ fontSize: 36, marginBottom: 8 }}>👥</div>
           <p>Aún no hay pedidos de delivery o para llevar registrados.</p>
         </div>
       )}
-
       <div style={{ display: "grid", gap: 10 }}>
         {customers.map((c) => {
           const isOpen = expanded === c.name;
           return (
-            <div key={c.name} style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 14, overflow: "hidden", boxShadow: "0 3px 8px rgba(0,0,0,0.06)" }}>
+            <div key={c.name} style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 14, overflow: "hidden", boxShadow: "0 3px 8px rgba(0,0,0,0.06)" }}>
               <button
                 onClick={() => setExpanded(isOpen ? null : c.name)}
                 style={{ width: "100%", display: "flex", alignItems: "center", gap: 12, padding: 14, border: "none", background: "none", cursor: "pointer", textAlign: "left" }}
@@ -5494,19 +5244,19 @@ function ClientesView({ salesLog }) {
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 800, fontSize: 15 }}>{c.name}</div>
-                  <div style={{ fontSize: 11, color: "#6B7A63" }}>{c.orders.length} pedido{c.orders.length !== 1 ? "s" : ""}</div>
+                  <div style={{ fontSize: 11, color: "#8a7a63" }}>{c.orders.length} pedido{c.orders.length !== 1 ? "s" : ""}</div>
                 </div>
                 <div style={{ fontWeight: 800, color: "#D1453A", fontSize: 15 }}>{money(c.total)}</div>
               </button>
               {isOpen && (
-                <div style={{ padding: "0 14px 14px", borderTop: "1px solid #ECF0E7" }}>
+                <div style={{ padding: "0 14px 14px", borderTop: "1px solid #F0E8D8" }}>
                   {c.orders.slice().reverse().map((o) => (
-                    <div key={o.id} style={{ padding: "10px 0", borderBottom: "1px solid #F0F4EB", fontSize: 12 }}>
+                    <div key={o.id} style={{ padding: "10px 0", borderBottom: "1px solid #F5EEE0", fontSize: 12 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
                         <span style={{ fontWeight: 700 }}>{new Date(o.time).toLocaleDateString("es-NI", { day: "numeric", month: "short", year: "numeric" })}</span>
                         <span style={{ fontWeight: 800 }}>{money(o.total)}</span>
                       </div>
-                      <ul style={{ margin: 0, paddingLeft: 16, color: "#6B7A63" }}>
+                      <ul style={{ margin: 0, paddingLeft: 16, color: "#8a7a63" }}>
                         {o.items.map((it) => <li key={it.menuId}>{it.qty}x {it.name}</li>)}
                       </ul>
                     </div>
@@ -5520,15 +5270,13 @@ function ClientesView({ salesLog }) {
     </div>
   );
 }
-
 function PromoView({ promotions, onAdd, onDelete }) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   return (
     <div>
       <h2 style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Promociones</h2>
-      <p style={{ fontSize: 12, color: "#6B7A63", marginTop: 0 }}>Agrega ofertas o combos temporales — aparecen en una pestaña extra al armar pedidos, sin tocar el menú fijo.</p>
-
+      <p style={{ fontSize: 12, color: "#8a7a63", marginTop: 0 }}>Agrega ofertas o combos temporales — aparecen en una pestaña extra al armar pedidos, sin tocar el menú fijo.</p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 20 }}>
         <input placeholder="Nombre de la promoción (ej: Combo Familiar)" value={name} onChange={(e) => setName(e.target.value)} style={{ ...inp, maxWidth: 260 }} />
         <input placeholder="Precio" type="number" value={price} onChange={(e) => setPrice(e.target.value)} style={{ ...inp, maxWidth: 120 }} />
@@ -5540,21 +5288,19 @@ function PromoView({ promotions, onAdd, onDelete }) {
           Agregar promoción
         </button>
       </div>
-
-      {promotions.length === 0 && <p style={{ color: "#6B7A63" }}>No hay promociones activas por ahora.</p>}
+      {promotions.length === 0 && <p style={{ color: "#8a7a63" }}>No hay promociones activas por ahora.</p>}
       {promotions.map((p) => (
         <div key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", marginBottom: 8, background: "#fff", border: "1px solid #F0997B", borderRadius: 8 }}>
           <span style={{ fontWeight: 700 }}>🏷️ {p.name}</span>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <span style={{ fontWeight: 700, color: "#D1453A" }}>{money(p.price)}</span>
-            <button onClick={() => onDelete(p.id)} style={{ background: "none", border: "none", color: "#6B7A63", cursor: "pointer" }}><X size={18} /></button>
+            <button onClick={() => onDelete(p.id)} style={{ background: "none", border: "none", color: "#8a7a63", cursor: "pointer" }}><X size={18} /></button>
           </div>
         </div>
       ))}
     </div>
   );
 }
-
 function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, onManage }) {
   const activeItems = menuItems.filter((m) => m.active !== false);
   const catsWithItems = menuCats.filter((c) => c.tvHidden !== true && activeItems.some((m) => m.cat === c.name));
@@ -5564,7 +5310,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
   const tickerMsgs = ["HECHO AL MOMENTO", "PÍDELO PICANTE", "DELIVERY DISPONIBLE", "MASATEPE · MASAYA", "SABOR CASERO DE VERDAD"];
-
   const itemsWithPhotos = activeItems.filter((m) => m.photoUrl && m.tvSpotlightHidden !== true);
   const slides = [];
   catsWithItems.forEach((cat) => {
@@ -5573,7 +5318,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
     if (mode !== "lista") itemsWithPhotos.filter((m) => m.cat === cat.name).forEach((m) => slides.push({ type: "spotlight", item: m, cat }));
   });
   if (promotions && promotions.length > 0 && tvShowPromos !== false) slides.push({ type: "promo" });
-
   const SLIDE_SECONDS = 9;
   const [slide, setSlide] = useState(0);
   const [tick, setTick] = useState(0);
@@ -5591,7 +5335,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
     const iv = setInterval(() => setClock(new Date()), 1000 * 15);
     return () => clearInterval(iv);
   }, []);
-
   const current = slides[Math.min(slide, slides.length - 1)] || null;
   const c = current && current.type === "cat" ? current.cat : null;
   const isPromoSlide = current && current.type === "promo";
@@ -5606,7 +5349,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
   const enterVariant = ENTER_VARIANTS[slide % ENTER_VARIANTS.length];
   const accent = (c || spotlightCat) ? avatarColor((c || spotlightCat).name) : GOLD;
   const items = c ? activeItems.filter((m) => m.cat === c.name) : [];
-
   return (
     <div style={{
       background: INK,
@@ -5661,7 +5403,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
         @keyframes mbEnterWipeDown { 0% { clip-path: inset(0 0 100% 0); opacity: 0.4; } 55% { opacity: 1; } 100% { clip-path: inset(0 0 0% 0); opacity: 1; } }
         @keyframes mbEnterRise { 0% { opacity: 0; transform: translateY(48px); filter: blur(5px); } 100% { opacity: 1; transform: translateY(0); filter: blur(0); } }
       `}</style>
-
       {/* Rejilla tecnológica de fondo */}
       <div style={{
         position: "absolute", inset: 0, zIndex: 0, opacity: 0.05, pointerEvents: "none",
@@ -5677,7 +5418,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 2, zIndex: 3, overflow: "hidden", pointerEvents: "none" }}>
         <div style={{ position: "absolute", top: 0, width: "30%", height: "100%", background: `linear-gradient(90deg, transparent, ${GOLD}, transparent)`, animation: "mbSweep 6s ease-in-out infinite" }} />
       </div>
-
       {/* Fondo ambientado con el color de la categoría actual */}
       <div key={"bg" + slide} style={{
         position: "absolute", inset: 0, zIndex: 0, animation: "mbBgFade 0.9s ease",
@@ -5691,7 +5431,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
           filter: "grayscale(1) brightness(2)",
         }}>{c.icon}</div>
       )}
-
       {/* Barra superior — panel de vidrio moderno */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "clamp(14px, 2vh, 22px) clamp(24px, 3.2vw, 48px) clamp(6px, 1vh, 10px)", flexShrink: 0, position: "relative", zIndex: 2 }}>
         <div style={{
@@ -5737,10 +5476,8 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
           )}
         </div>
       </div>
-
       {/* Contenido principal con marco tipo HUD */}
       <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", justifyContent: "center", padding: "clamp(10px,1.6vh,18px) clamp(24px, 4vw, 64px)", position: "relative", zIndex: 2 }}>
-
         {/* Esquinas estilo HUD */}
         {[["top","left"],["top","right"],["bottom","left"],["bottom","right"]].map(([v, h], i) => (
           <div key={i} style={{
@@ -5753,7 +5490,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
             opacity: 0.5, animation: "mbCornerGlow 3s ease-in-out infinite", pointerEvents: "none", zIndex: 1,
           }} />
         ))}
-
         <div key={"slide-wrap" + slide} style={{ animation: `${enterVariant} 0.65s cubic-bezier(0.22,1,0.36,1) both`, height: isSpotlightSlide ? "100%" : "auto" }}>
         {isSpotlightSlide ? (
           <div key={"spot" + slide} style={{ position: "relative", height: "100%", width: "100%", borderRadius: "clamp(14px,1.6vw,22px)", overflow: "hidden", boxShadow: `0 24px 60px ${accent}40` }}>
@@ -5765,7 +5501,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
             <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(10,8,6,0.10) 20%, rgba(10,8,6,0.5) 60%, rgba(10,8,6,0.94) 100%)", animation: "mbVignettePulse 5s ease-in-out infinite" }} />
             <div style={{ position: "absolute", inset: 0, boxShadow: "inset 0 0 clamp(40px,8vw,120px) rgba(0,0,0,0.55)", pointerEvents: "none" }} />
             <div style={{ position: "absolute", inset: 0, background: "linear-gradient(100deg, transparent 42%, rgba(18,161,0,0.08) 50%, transparent 58%)", backgroundSize: "260% 100%", animation: "mbShine 5.5s linear infinite" }} />
-
             {/* Marco de esquinas doradas estilo "toma destacada" */}
             {[["top","left"],["top","right"],["bottom","left"],["bottom","right"]].map(([v, h], i) => (
               <div key={i} style={{
@@ -5778,7 +5513,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
                 animation: "mbBracketIn 0.8s ease 0.2s both", pointerEvents: "none",
               }} />
             ))}
-
             {/* Listón "Recomendado" */}
             <div style={{
               position: "absolute", top: "clamp(16px,2.4vh,28px)", left: "clamp(16px,2.6vw,32px)",
@@ -5790,7 +5524,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
               <span style={{ fontSize: "clamp(11px,1.1vw,15px)" }}>⭐</span>
               <span style={{ fontSize: "clamp(9px,0.8vw,11.5px)", fontWeight: 800, color: "#fff", letterSpacing: 2 }}>RECOMENDADO</span>
             </div>
-
             {/* Sello de la casa, esquina superior derecha */}
             <div style={{
               position: "absolute", top: "clamp(16px,2.4vh,28px)", right: "clamp(16px,2.6vw,32px)",
@@ -5801,7 +5534,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
               <span style={{ fontSize: "clamp(10px,1vw,13px)" }}>🔥</span>
               <span style={{ fontSize: "clamp(8px,0.72vw,10px)", fontWeight: 800, color: GOLD, letterSpacing: 1.5 }}>SABOR DE LO NUESTRO</span>
             </div>
-
             <div style={{ position: "absolute", left: "clamp(20px,4vw,56px)", right: "clamp(20px,4vw,56px)", bottom: "clamp(22px,3.6vh,46px)" }}>
               <div style={{ display: "inline-flex", alignItems: "center", gap: 9, fontSize: "clamp(9px, 0.85vw, 12px)", fontWeight: 800, color: GOLD, letterSpacing: 3.5, marginBottom: 10, animation: "mbKickerSlide 0.6s ease 0.25s both" }}>
                 <span style={{ fontSize: "clamp(14px, 1.4vw, 19px)" }}>{spotlightCat.icon}</span> ESPECIALIDAD DE LA CASA
@@ -5828,7 +5560,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
                 </div>
               </div>
             </div>
-
             {[["18%", "10%"], ["30%", "78%"], ["66%", "16%"]].map(([top, left], i) => (
               <span key={i} style={{ position: "absolute", top, left, fontSize: "clamp(10px,1.1vw,16px)", color: GOLD, animation: `mbSparkle ${2.8 + i * 0.5}s ease-in-out ${i * 0.6}s infinite` }}>✦</span>
             ))}
@@ -5851,7 +5582,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
                 Combos <span style={{ WebkitTextFillColor: EMBER, color: EMBER }}>de Hoy</span>
               </div>
             </div>
-
             <div style={{
               display: "grid",
               gridTemplateColumns: promotions.length > 3 ? "repeat(2, 1fr)" : "repeat(auto-fit, minmax(300px, 1fr))",
@@ -5866,7 +5596,7 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
                   border: `1px solid ${GOLD}33`, borderRadius: 18,
                   padding: "clamp(16px, 2.1vh, 22px) clamp(18px, 2.2vw, 26px)",
                   animation: `mbCardIn 0.5s ease ${0.15 + i * 0.08}s both`,
-                  boxShadow: `0 14px 30px rgba(20,33,15,0.14), inset 0 0 0 1px rgba(18,161,0,0.04)`,
+                  boxShadow: `0 16px 34px rgba(0,0,0,0.4), inset 0 0 0 1px rgba(18,161,0,0.04)`,
                 }}>
                   <div style={{
                     position: "absolute", top: 0, left: 0, right: 0, bottom: 0, pointerEvents: "none",
@@ -5913,7 +5643,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
                 {c.name}
               </div>
             </div>
-
             <div style={{
               display: "grid",
               gridTemplateColumns: `repeat(auto-fit, minmax(${items.length > 6 ? 250 : 300}px, 1fr))`,
@@ -5963,7 +5692,6 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
           ))}
         </div>
       </div>
-
       {/* Ticker inferior */}
       <div style={{ borderTop: "1px solid rgba(18,161,0,0.12)", background: "rgba(0,0,0,0.45)", padding: "clamp(6px, 1vh, 11px) 0", overflow: "hidden", flexShrink: 0, width: "100%", boxSizing: "border-box", position: "relative", zIndex: 2 }}>
         <div style={{ display: "flex", width: "max-content", animation: "mbTicker 24s linear infinite" }}>
@@ -5986,19 +5714,16 @@ function HistorialView({ salesLog, expensesLog, payments, onDeleteSale, onDelete
     const tz = d.getTimezoneOffset() * 60000;
     return new Date(d - tz).toISOString().slice(0, 7);
   });
-
   const inRange = (isoTime) => {
     const t = isoTime.slice(0, 10);
     if (from && t < from) return false;
     if (to && t > to) return false;
     return true;
   };
-
   const filteredSales = salesLog.filter((s) => inRange(s.time)).slice().reverse();
   const filteredExpenses = expensesLog.filter((e) => inRange(e.time)).slice().reverse();
   const totalIncome = filteredSales.reduce((sum, s) => sum + s.total, 0);
   const totalSpent = filteredExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
-
   const [qYear, qMonth] = quincenaMonth.split("-").map(Number);
   const lastDay = new Date(qYear, qMonth, 0).getDate();
   function sumInDayRange(list, dayStart, dayEnd, key) {
@@ -6032,7 +5757,6 @@ function HistorialView({ salesLog, expensesLog, payments, onDeleteSale, onDelete
   const q2Luz = sumExpenseCatInRange(16, lastDay, "Luz");
   const q2Agua = sumExpenseCatInRange(16, lastDay, "Agua");
   const monthLabel = new Date(qYear, qMonth - 1, 1).toLocaleDateString("es-NI", { month: "long", year: "numeric" });
-
   const monthSalesAll = salesLog.filter((s) => { const t = new Date(s.time); return t.getFullYear() === qYear && t.getMonth() === qMonth - 1; });
   const monthExpensesAll = expensesLog.filter((e) => { const t = new Date(e.time); return t.getFullYear() === qYear && t.getMonth() === qMonth - 1; });
   const monthIncomeAll = q1Sold + q2Sold;
@@ -6044,15 +5768,13 @@ function HistorialView({ salesLog, expensesLog, payments, onDeleteSale, onDelete
   const monthPayrollAll = q1Payroll + q2Payroll;
   const monthRealProfitAll = monthIncomeAll - monthSpentAll - monthPayrollAll;
   const monthFoodCostPctAll = monthIncomeAll > 0 ? Math.round((monthInsumosAll / monthIncomeAll) * 100) : 0;
-
   return (
     <div>
       <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 4 }}>🗄️ Historial permanente</h2>
-      <p style={{ fontSize: 12, color: "#6B7A63", marginTop: 0, marginBottom: 16 }}>
+      <p style={{ fontSize: 12, color: "#8a7a63", marginTop: 0, marginBottom: 16 }}>
         Este registro nunca se borra, aunque uses los botones de "Borrar" en Reportes — queda como respaldo completo de todo lo vendido y gastado.
       </p>
-
-      <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 14, padding: 16, marginBottom: 20 }}>
+      <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 14, padding: 16, marginBottom: 20 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
           <div style={{ fontWeight: 800, fontSize: 14 }}>📆 Control quincenal — {monthLabel}</div>
           <input type="month" value={quincenaMonth} onChange={(e) => setQuincenaMonth(e.target.value)} style={{ ...inp, maxWidth: 160 }} />
@@ -6104,68 +5826,64 @@ function HistorialView({ salesLog, expensesLog, payments, onDeleteSale, onDelete
           </div>
         </div>
         <div style={{ marginTop: 12, background: "#FFF3E0", border: "1px solid #12A100", borderRadius: 10, padding: "10px 14px", display: "flex", justifyContent: "space-between", fontSize: 13, flexWrap: "wrap", gap: 6 }}>
-          <span style={{ color: "#33442B", fontWeight: 700 }}>Total del mes ({monthLabel})</span>
+          <span style={{ color: "#5a4c3a", fontWeight: 700 }}>Total del mes ({monthLabel})</span>
           <span style={{ fontWeight: 800, color: "#000000" }}>{money(q1Sold + q2Sold)} vendido · -{money(q1Spent + q2Spent)} gastado · -{money(q1Payroll + q2Payroll)} nómina</span>
         </div>
       </div>
-
-      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F3F6F0)", borderRadius: 16, padding: 18, marginBottom: 20, color: "#000000" }}>
+      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F2ECD8)", borderRadius: 16, padding: 18, marginBottom: 20, color: "#000000" }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "#12A100", letterSpacing: 0.5, marginBottom: 10 }}>💎 BALANCE DETALLADO DEL MES — {monthLabel.toUpperCase()}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))", gap: 8, marginBottom: 10, fontSize: 11 }}>
-          <div><div style={{ color: "#6B7A63" }}>Ventas</div><div style={{ fontWeight: 800, fontSize: 14 }}>{money(monthIncomeAll)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− Insumos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthInsumosAll)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− 💡 Luz</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthLuzAll)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− 🚰 Agua</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthAguaAll)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− Otros gastos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthOtrosAll)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− Nómina pagada</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthPayrollAll)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>Ventas</div><div style={{ fontWeight: 800, fontSize: 14 }}>{money(monthIncomeAll)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− Insumos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthInsumosAll)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− 💡 Luz</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthLuzAll)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− 🚰 Agua</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthAguaAll)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− Otros gastos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthOtrosAll)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− Nómina pagada</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthPayrollAll)}</div></div>
         </div>
         <div style={{ borderTop: "1px solid rgba(18,161,0,0.15)", paddingTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ fontSize: 13, fontWeight: 700 }}>= Ganancia real del mes</span>
           <span style={{ fontSize: 22, fontWeight: 800, color: monthRealProfitAll >= 0 ? "#00E676" : "#FF5252" }}>{money(monthRealProfitAll)}</span>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 10, fontSize: 11, color: "#6B7A63" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 10, fontSize: 11, color: "#5C7A3D" }}>
           <span>🧾 {monthSalesAll.length} venta{monthSalesAll.length !== 1 ? "s" : ""}</span>
           <span>🎟️ Ticket promedio: {money(monthSalesAll.length > 0 ? monthIncomeAll / monthSalesAll.length : 0)}</span>
           {monthIncomeAll > 0 && <span>🍗 Costo insumos: {monthFoodCostPctAll}% {monthFoodCostPctAll > 35 ? "⚠️" : "✅"}</span>}
         </div>
       </div>
-
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 16 }}>
-        <label style={{ fontSize: 12, fontWeight: 700, color: "#6B7A63" }}>Desde</label>
+        <label style={{ fontSize: 12, fontWeight: 700, color: "#8a7a63" }}>Desde</label>
         <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ ...inp, maxWidth: 160 }} />
-        <label style={{ fontSize: 12, fontWeight: 700, color: "#6B7A63" }}>Hasta</label>
+        <label style={{ fontSize: 12, fontWeight: 700, color: "#8a7a63" }}>Hasta</label>
         <input type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ ...inp, maxWidth: 160 }} />
         {(from || to) && (
-          <button onClick={() => { setFrom(""); setTo(""); }} style={{ fontSize: 12, background: "none", border: "1px solid #E3E9DE", borderRadius: 6, padding: "6px 10px", cursor: "pointer", color: "#6B7A63" }}>Limpiar filtro</button>
+          <button onClick={() => { setFrom(""); setTo(""); }} style={{ fontSize: 12, background: "none", border: "1px solid #E5D9C3", borderRadius: 6, padding: "6px 10px", cursor: "pointer", color: "#8a7a63" }}>Limpiar filtro</button>
         )}
       </div>
-
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12, marginBottom: 24 }}>
         <div style={statCard}><div style={statLabel}>Ingresos totales</div><div style={statValue}>{money(totalIncome)}</div></div>
         <div style={statCard}><div style={statLabel}>Gastos totales</div><div style={{ ...statValue, color: "#D1453A" }}>{money(totalSpent)}</div></div>
         <div style={statCard}><div style={statLabel}>Neto</div><div style={statValue}>{money(totalIncome - totalSpent)}</div></div>
         <div style={statCard}><div style={statLabel}>Ventas registradas</div><div style={statValue}>{filteredSales.length}</div></div>
       </div>
-
-      <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#6B7A63" }}>Ventas</h3>
-      <p style={{ fontSize: 11, color: "#6B7A63", marginTop: -6, marginBottom: 10 }}>Toca una venta para ver qué consumió exactamente el cliente.</p>
-      {filteredSales.length === 0 && <p style={{ color: "#6B7A63" }}>Sin ventas en este rango.</p>}
+      <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#8a7a63" }}>Ventas</h3>
+      <p style={{ fontSize: 11, color: "#8a7a63", marginTop: -6, marginBottom: 10 }}>Toca una venta para ver qué consumió exactamente el cliente.</p>
+      {filteredSales.length === 0 && <p style={{ color: "#8a7a63" }}>Sin ventas en este rango.</p>}
       {filteredSales.map((s) => {
         const isExpanded = expandedSale === s.id;
         return (
-          <div key={s.id} style={{ padding: "8px 0", borderBottom: "1px solid #E3E9DE", fontSize: 13 }}>
+          <div key={s.id} style={{ padding: "8px 0", borderBottom: "1px solid #E5D9C3", fontSize: 13 }}>
             <div onClick={() => setExpandedSale(isExpanded ? null : s.id)} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer" }}>
-              <span>{s.kind === "delivery" ? "🛵" : "🍽️"} {s.ref} · {methodLabel(s)}{s.discountAmount > 0 ? ` · 🏷️ -${money(s.discountAmount)}` : ""} <span style={{ color: "#6B7A63" }}>{isExpanded ? "▲" : "▼"}</span></span>
+              <span>{s.kind === "delivery" ? "🛵" : "🍽️"} {s.ref} · {methodLabel(s)}{s.discountAmount > 0 ? ` · 🏷️ -${money(s.discountAmount)}` : ""} <span style={{ color: "#5C7A3D" }}>{isExpanded ? "▲" : "▼"}</span></span>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <strong>{money(s.total)}</strong>
-                <button onClick={(e) => { e.stopPropagation(); if (window.confirm("¿Borrar esta venta del historial permanente?")) onDeleteSale(s.id); }} style={{ background: "none", border: "none", color: "#6B7A63", cursor: "pointer", padding: 2 }}><X size={14} /></button>
+                <button onClick={(e) => { e.stopPropagation(); if (window.confirm("¿Borrar esta venta del historial permanente?")) onDeleteSale(s.id); }} style={{ background: "none", border: "none", color: "#8a7a63", cursor: "pointer", padding: 2 }}><X size={14} /></button>
               </div>
             </div>
-            <div style={{ fontSize: 11, color: "#6B7A63" }}>{new Date(s.time).toLocaleString("es-NI")}</div>
+            <div style={{ fontSize: 11, color: "#8a7a63" }}>{new Date(s.time).toLocaleString("es-NI")}</div>
             {isExpanded && s.items && (
               <div style={{ background: "#FBF2E4", borderRadius: 10, padding: "10px 14px", marginTop: 8 }}>
                 {s.items.map((it) => (
-                  <div key={it.menuId} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "3px 0", color: "#33442B" }}>
+                  <div key={it.menuId} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "3px 0", color: "#5a4c3a" }}>
                     <span><strong style={{ color: "#000000" }}>{it.qty}x</strong> {it.name}{it.notes ? <span style={{ color: "#C1531F", fontStyle: "italic" }}> — {it.notes}</span> : ""}</span>
                     <span>{money(it.price * it.qty)}</span>
                   </div>
@@ -6176,25 +5894,23 @@ function HistorialView({ salesLog, expensesLog, payments, onDeleteSale, onDelete
           </div>
         );
       })}
-
-      <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#6B7A63", marginTop: 20 }}>Gastos</h3>
-      {filteredExpenses.length === 0 && <p style={{ color: "#6B7A63" }}>Sin gastos en este rango.</p>}
+      <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#8a7a63", marginTop: 20 }}>Gastos</h3>
+      {filteredExpenses.length === 0 && <p style={{ color: "#8a7a63" }}>Sin gastos en este rango.</p>}
       {filteredExpenses.map((e) => (
-        <div key={e.id} style={{ padding: "8px 0", borderBottom: "1px solid #E3E9DE", fontSize: 13 }}>
+        <div key={e.id} style={{ padding: "8px 0", borderBottom: "1px solid #E5D9C3", fontSize: 13 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span>{e.description}</span>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <strong style={{ color: "#D1453A" }}>-{money(e.amount)}</strong>
-              <button onClick={() => { if (window.confirm("¿Borrar este gasto del historial permanente?")) onDeleteExpense(e.id); }} style={{ background: "none", border: "none", color: "#6B7A63", cursor: "pointer", padding: 2 }}><X size={14} /></button>
+              <button onClick={() => { if (window.confirm("¿Borrar este gasto del historial permanente?")) onDeleteExpense(e.id); }} style={{ background: "none", border: "none", color: "#8a7a63", cursor: "pointer", padding: 2 }}><X size={14} /></button>
             </div>
           </div>
-          <div style={{ fontSize: 11, color: "#6B7A63" }}>{new Date(e.time).toLocaleString("es-NI")}</div>
+          <div style={{ fontSize: 11, color: "#8a7a63" }}>{new Date(e.time).toLocaleString("es-NI")}</div>
         </div>
       ))}
     </div>
   );
 }
-
 const AVATAR_COLORS = ["#D1453A", "#2E7D32", "#E8862E", "#1565C0", "#6A1B9A", "#00838F"];
 function avatarColor(name) {
   let hash = 0;
@@ -6213,10 +5929,8 @@ function seniorityLabel(hireDate) {
   const months = Math.floor((days % 365) / 30);
   return `${years} año${years !== 1 ? "s" : ""}${months ? ` ${months} mes${months !== 1 ? "es" : ""}` : ""}`;
 }
-
 const ROLES = ["Cocinero/a", "Mesero/a", "Cajero/a", "Repartidor/a", "Personal"];
 const ROLE_ICONS = { "Cocinero/a": "👨‍🍳", "Mesero/a": "🧑‍🍽️", "Cajero/a": "💵", "Repartidor/a": "🛵", "Personal": "👤" };
-
 function printPayStub(employee, payment) {
   const bruto = payment.bruto != null ? payment.bruto : payment.amount;
   const bono = payment.bono || 0;
@@ -6224,7 +5938,6 @@ function printPayStub(employee, payment) {
   const days = payment.days || null;
   const neto = payment.amount;
   const payDate = new Date(payment.time);
-
   const html = `
     <html><head><title>Recibo de Pago</title><style>
       body { font-family: Arial, Helvetica, sans-serif; font-size: 13px; padding: 26px; color: #000000; }
@@ -6235,11 +5948,11 @@ function printPayStub(employee, payment) {
       .title { text-align: center; background: #000000; color: #12A100; font-weight: 800; padding: 9px; border-radius: 8px; letter-spacing: 1px; margin-bottom: 18px; font-size: 13px; }
       .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed #ddd; font-size: 13px; }
       .row strong { font-weight: 800; }
-      .section-title { font-weight: 800; font-size: 11px; text-transform: uppercase; color: #6B7A63; margin: 18px 0 4px; letter-spacing: 0.5px; }
+      .section-title { font-weight: 800; font-size: 11px; text-transform: uppercase; color: #8a7a63; margin: 18px 0 4px; letter-spacing: 0.5px; }
       .neg { color: #D1453A; font-weight: 700; }
       .big { font-size: 22px; font-weight: 800; text-align: center; margin: 18px 0; background: #12A100; padding: 16px; border-radius: 10px; letter-spacing: 0.5px; }
       .sign { margin-top: 55px; display: flex; justify-content: space-between; gap: 24px; }
-      .sign div { flex: 1; text-align: center; border-top: 1px solid #333; padding-top: 6px; font-size: 11px; color: #33442B; }
+      .sign div { flex: 1; text-align: center; border-top: 1px solid #333; padding-top: 6px; font-size: 11px; color: #5a4c3a; }
       hr { border: none; border-top: 2px dashed #333; margin: 14px 0; }
       @page { margin: 14mm; }
     </style></head><body>
@@ -6249,14 +5962,11 @@ function printPayStub(employee, payment) {
       </div>
       <div class="sub">MASATEPE · MASAYA · NICARAGUA</div>
       <div class="title">RECIBO DE PAGO A EMPLEADO</div>
-
       <div class="row"><span>Empleado</span><strong>${employee.name}</strong></div>
       <div class="row"><span>Puesto</span><span>${employee.role || "Personal"}</span></div>
       ${employee.phone ? `<div class="row"><span>Teléfono</span><span>${employee.phone}</span></div>` : ""}
       <div class="row"><span>Fecha de pago</span><span>${payDate.toLocaleDateString("es-NI", { day: "numeric", month: "long", year: "numeric" })}</span></div>
-
       ${payment.periodStart ? `<div class="row"><span>Período pagado</span><span>${new Date(payment.periodStart).toLocaleDateString("es-NI", { day: "numeric", month: "short" })} – ${new Date(payment.periodEnd || payment.time).toLocaleDateString("es-NI", { day: "numeric", month: "short" })}</span></div>` : ""}
-
       <div class="section-title">Detalle del pago</div>
       ${days ? `<div class="row"><span>Días trabajados</span><span>${days}</span></div>` : ""}
       ${payment.absentDays != null && payment.absentDays > 0 ? `<div class="row"><span>Faltas en el período</span><span class="neg">${payment.absentDays}</span></div>` : ""}
@@ -6264,24 +5974,18 @@ function printPayStub(employee, payment) {
       ${days ? `<div class="row"><span>Subtotal (${days} × ${money(employee.dailyWage)})</span><span>${money(days * employee.dailyWage)}</span></div>` : ""}
       ${bono > 0 ? `<div class="row"><span>Bono / Comisión</span><span>+${money(bono)}</span></div>` : ""}
       <div class="row"><strong>Total bruto</strong><strong>${money(bruto)}</strong></div>
-
       ${deducciones > 0 ? `<div class="section-title">Deducciones</div><div class="row"><span>INSS / Otras deducciones</span><span class="neg">-${money(deducciones)}</span></div>` : ""}
-
       ${payment.note ? `<div class="section-title">Concepto</div><div class="row"><span>${payment.note}</span><span></span></div>` : ""}
-
       <div class="big">NETO A PAGAR: ${money(neto)}</div>
-
       <div class="sign">
         <div>Firma del empleado</div>
         <div>Firma del empleador</div>
       </div>
-
       <div style="text-align:center;font-size:10px;color:#888;margin-top:26px;">Generado el ${new Date().toLocaleString("es-NI")}</div>
       ${brandLogoFooterHtml()}
     </body></html>`;
   printHtml58(html);
 }
-
 function PaydayBanner({ employees, payments, clockRecords }) {
   const now = new Date();
   const today = now.getDate();
@@ -6290,7 +5994,6 @@ function PaydayBanner({ employees, payments, clockRecords }) {
   const isFirstPayday = today === 15;
   if (!isFirstPayday && !isSecondPayday) return null;
   const quincenaLabel = isFirstPayday ? "Quincena 1 (día 1 al 15)" : "Quincena 2 (día 16 al fin de mes)";
-
   const activeEmployees = employees.filter((e) => e.active !== false);
   function owedFor(emp) {
     const empPayments = payments.filter((p) => p.employeeName === emp.name).slice().sort((a, b) => new Date(a.time) - new Date(b.time));
@@ -6307,7 +6010,6 @@ function PaydayBanner({ employees, payments, clockRecords }) {
   }
   const pending = activeEmployees.map((e) => ({ emp: e, owed: owedFor(e) })).filter((x) => x.owed > 0);
   const total = pending.reduce((s, x) => s + x.owed, 0);
-
   return (
     <div style={{ background: "linear-gradient(135deg, #D1453A, #E8862E)", borderRadius: 14, padding: 18, marginBottom: 20, color: "#fff", boxShadow: "0 6px 18px rgba(193,39,45,0.35)" }}>
       <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 2 }}>📅 ¡Hoy es día de pago!</div>
@@ -6331,7 +6033,6 @@ function PaydayBanner({ employees, payments, clockRecords }) {
     </div>
   );
 }
-
 function PaymentForm({ employee, pendingDays, period, cutoff, onPay }) {
   const [days, setDays] = useState(pendingDays || 0);
   const [pago, setPago] = useState(String((pendingDays || 0) * (employee.dailyWage || 0) || employee.dailyWage || ""));
@@ -6340,26 +6041,23 @@ function PaymentForm({ employee, pendingDays, period, cutoff, onPay }) {
   const [note, setNote] = useState("");
   const bruto = (Number(pago) || 0) + (Number(bono) || 0);
   const neto = bruto - (Number(deducciones) || 0);
-
   return (
     <div style={{ background: "#FFF3E0", border: "1px solid #12A100", borderRadius: 12, padding: 14, marginTop: 12, marginBottom: 12 }}>
       <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 10 }}>💵 Registrar pago detallado</div>
-
       {period && (
-        <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 10, padding: "10px 12px", marginBottom: 12 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 800, color: "#6B7A63", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>
+        <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 10, padding: "10px 12px", marginBottom: 12 }}>
+          <div style={{ fontSize: 10.5, fontWeight: 800, color: "#8a7a63", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>
             📆 Período a pagar: {cutoff ? new Date(cutoff).toLocaleDateString("es-NI", { day: "numeric", month: "short" }) : "inicio"} → hoy
           </div>
           <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12 }}>
             <span>✅ <strong>{period.worked}</strong> trabajados</span>
-            <span style={{ color: period.absent > 0 ? "#D1453A" : "#6B7A63" }}>🚫 <strong>{period.absent}</strong> faltas</span>
+            <span style={{ color: period.absent > 0 ? "#D1453A" : "#8a7a63" }}>🚫 <strong>{period.absent}</strong> faltas</span>
             {period.rest > 0 && <span>💤 <strong>{period.rest}</strong> descanso</span>}
             {period.late > 0 && <span style={{ color: "#E8862E" }}>⏰ <strong>{period.late}</strong> tarde</span>}
-            <span style={{ color: "#6B7A63" }}>📅 {period.totalDays} días en el período</span>
+            <span style={{ color: "#8a7a63" }}>📅 {period.totalDays} días en el período</span>
           </div>
         </div>
       )}
-
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
         <div>
           <label style={{ ...lbl, marginTop: 0 }}>Días trabajados</label>
@@ -6378,7 +6076,7 @@ function PaymentForm({ employee, pendingDays, period, cutoff, onPay }) {
           <input type="number" value={pago} onChange={(e) => setPago(e.target.value)} style={{ ...inp, maxWidth: 130, fontWeight: 800, border: "1px solid #2E7D32" }} />
         </div>
       </div>
-      <div style={{ fontSize: 10, color: "#6B7A63", marginTop: -4, marginBottom: 10 }}>
+      <div style={{ fontSize: 10, color: "#8a7a63", marginTop: -4, marginBottom: 10 }}>
         Sugerido: {days || 0} día{days !== 1 ? "s" : ""} × {money(employee.dailyWage)}/día. Podés cambiar el monto libremente.
       </div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
@@ -6392,7 +6090,7 @@ function PaymentForm({ employee, pendingDays, period, cutoff, onPay }) {
         </div>
       </div>
       <input placeholder="Nota (ej: quincena 1-15 julio)" value={note} onChange={(e) => setNote(e.target.value)} style={{ ...inp, marginBottom: 10 }} />
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#6B7A63", marginBottom: 2 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#8a7a63", marginBottom: 2 }}>
         <span>Pago (sueldo)</span><span>{money(Number(pago) || 0)}</span>
       </div>
       {Number(bono) > 0 && (
@@ -6405,7 +6103,7 @@ function PaymentForm({ employee, pendingDays, period, cutoff, onPay }) {
           <span>− Deducciones</span><span>{money(Number(deducciones))}</span>
         </div>
       )}
-      <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 18, marginTop: 8, marginBottom: 12, borderTop: "1px dashed #E3E9DE", paddingTop: 8 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, fontSize: 18, marginTop: 8, marginBottom: 12, borderTop: "1px dashed #E5D9C3", paddingTop: 8 }}>
         <span>Neto a pagar</span><span style={{ color: "#2E7D32" }}>{money(neto)}</span>
       </div>
       <button
@@ -6426,12 +6124,10 @@ function PaymentForm({ employee, pendingDays, period, cutoff, onPay }) {
     </div>
   );
 }
-
 function printPayrollSummary(employees, payments, clockRecords) {
   const now = new Date();
   const monthKey = now.toISOString().slice(0, 7);
   const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-
   function paidInRange(empName, dayStart, dayEnd) {
     return payments
       .filter((p) => p.employeeName === empName && p.time.slice(0, 7) === monthKey)
@@ -6441,7 +6137,6 @@ function printPayrollSummary(employees, payments, clockRecords) {
       })
       .reduce((s, p) => s + p.amount, 0);
   }
-
   const rows = employees.map((emp) => {
     const q1Paid = paidInRange(emp.name, 1, 15);
     const q2Paid = paidInRange(emp.name, 16, lastDay);
@@ -6464,7 +6159,6 @@ function printPayrollSummary(employees, payments, clockRecords) {
   }).join("");
   const totalQ1 = employees.reduce((sum, emp) => sum + paidInRange(emp.name, 1, 15), 0);
   const totalQ2 = employees.reduce((sum, emp) => sum + paidInRange(emp.name, 16, lastDay), 0);
-
   const html = `
     <html><head><title>Reporte de Nómina</title><style>
       body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; padding: 20px; color: #000000; }
@@ -6472,7 +6166,7 @@ function printPayrollSummary(employees, payments, clockRecords) {
       .sub { text-align: center; font-size: 11px; color: #666; letter-spacing: 1px; margin-bottom: 18px; }
       table { width: 100%; border-collapse: collapse; margin-top: 10px; }
       td, th { padding: 8px 6px; border-bottom: 1px solid #eee; text-align: left; }
-      th { font-size: 10px; text-transform: uppercase; color: #6B7A63; background: #FBF2E4; }
+      th { font-size: 10px; text-transform: uppercase; color: #8a7a63; background: #FBF2E4; }
       .total td { border: none; font-weight: 800; font-size: 14px; padding-top: 14px; background: #12A100; }
       hr { border: none; border-top: 2px dashed #333; margin: 14px 0; }
       @page { margin: 12mm; }
@@ -6495,16 +6189,15 @@ function printPayrollSummary(employees, payments, clockRecords) {
   w.focus();
   w.print();
 }
-
 function AttendanceMini({ employeeName, clockRecords, restDay }) {
   const end = new Date();
   const start = new Date(); start.setDate(start.getDate() - 13);
   const period = attendanceBetween(employeeName, start, end, clockRecords, restDay);
-  const COLORS = { trabajado: "#26A65B", falta: "#E53935", descanso: "#5B8DEF", pendiente: "#E3E9DE" };
+  const COLORS = { trabajado: "#26A65B", falta: "#E53935", descanso: "#5B8DEF", pendiente: "#E5D9C3" };
   const LABELS = { trabajado: "Trabajó", falta: "Faltó", descanso: "Descanso", pendiente: "Todavía no llega" };
   return (
     <div style={{ marginTop: 10 }}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: "#6B7A63", marginBottom: 6 }}>📅 Asistencia (últimos 14 días)</div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: "#8a7a63", marginBottom: 6 }}>📅 Asistencia (últimos 14 días)</div>
       <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 6 }}>
         {period.days.map((d, i) => (
           <div
@@ -6518,13 +6211,12 @@ function AttendanceMini({ employeeName, clockRecords, restDay }) {
           />
         ))}
       </div>
-      <div style={{ fontSize: 10.5, color: "#6B7A63" }}>
+      <div style={{ fontSize: 10.5, color: "#8a7a63" }}>
         ✅ {period.worked} trabajados · 🚫 {period.absent} faltas{period.rest > 0 ? ` · 💤 ${period.rest} descanso` : ""}
       </div>
     </div>
   );
 }
-
 function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, onMarkAbsence, onDeleteClockRecord, onAddPayment, onDeletePayment, onToggleActive, onDeleteEmployee, onUpdateEmployee }) {
   const [name, setName] = useState("");
   const [wage, setWage] = useState("");
@@ -6547,7 +6239,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
   const monthKey = new Date().toISOString().slice(0, 7);
   const todayRecords = clockRecords.filter((r) => new Date(r.time).toDateString() === today).slice().reverse();
   const alreadyMarkedToday = (empName) => todayRecords.some((r) => r.employee === empName);
-
   const INK = "#F5F7F2";
   const CARD = "#FFFFFF";
   const CARD2 = "#FFFFFF";
@@ -6557,9 +6248,7 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
   const CREAM = "#14210F";
   const MUTED = "#6B7A63";
   const LINE = "rgba(20,33,15,0.09)";
-
   const monthPayroll = payments.filter((p) => p.time.slice(0, 7) === monthKey).reduce((sum, p) => sum + p.amount, 0);
-
   function employeeStats(emp) {
     const empPayments = payments.filter((p) => p.employeeName === emp.name).slice().sort((a, b) => new Date(a.time) - new Date(b.time));
     const lastPayment = empPayments[empPayments.length - 1];
@@ -6580,22 +6269,18 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
       period, cutoff, monthToDate, monthLabel: mtd.label,
     };
   }
-
   const activeEmployees = employees.filter((e) => e.active !== false);
   const inactiveEmployees = employees.filter((e) => e.active === false);
   const totalOwedAll = activeEmployees.reduce((sum, emp) => sum + employeeStats(emp).owed, 0);
-
   const teamPunctuality = useMemo(() => {
     const withRecords = activeEmployees.map((e) => employeeStats(e)).filter((s) => s.totalDays > 0);
     if (withRecords.length === 0) return null;
     return Math.round(withRecords.reduce((sum, s) => sum + s.punctuality, 0) / withRecords.length);
   }, [activeEmployees, clockRecords]);
-
   const availableRoles = useMemo(() => {
     const set = new Set(employees.map((e) => e.role || "Personal"));
     return ["Todos", ...Array.from(set)];
   }, [employees]);
-
   const visibleEmployees = useMemo(() => {
     let list = (showInactive ? employees : activeEmployees).filter((e) => e.name.toLowerCase().includes(search.toLowerCase()));
     if (roleFilter !== "Todos") list = list.filter((e) => (e.role || "Personal") === roleFilter);
@@ -6605,7 +6290,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
     if (sortBy === "puntualidad") list.sort((a, b) => employeeStats(b).punctuality - employeeStats(a).punctuality);
     return list;
   }, [employees, activeEmployees, showInactive, search, roleFilter, sortBy, payments, clockRecords]);
-
   return (
     <div style={{ fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
       <style>{`
@@ -6617,7 +6301,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
         .emp-chip { transition: all 0.15s ease; }
         .emp-chip:hover { transform: translateY(-1px); filter: brightness(1.08); }
       `}</style>
-
       {/* HERO */}
       <div style={{
         background: "#FFFFFF",
@@ -6640,7 +6323,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
             </button>
           )}
         </div>
-
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginTop: 22, position: "relative" }}>
           {[
             { label: "PAGADO ESTE MES", value: money(monthPayroll), accent: GOLD },
@@ -6655,9 +6337,7 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
           ))}
         </div>
       </div>
-
       <PaydayBanner employees={employees} payments={payments} clockRecords={clockRecords} />
-
       {/* Agregar empleado */}
       <div style={{ background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: `1px solid ${LINE}`, borderRadius: 20, padding: 20, marginBottom: 16, boxShadow: "0 1px 2px rgba(20,33,15,0.04), 0 8px 22px rgba(20,33,15,0.05)" }}>
         <div style={{ fontWeight: 800, fontSize: 14, color: CREAM, marginBottom: 12 }}>➕ Agregar nuevo empleado</div>
@@ -6675,7 +6355,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
           <button onClick={() => { onAdd(name, wage, role, phone); setName(""); setWage(""); setPhone(""); }} disabled={!name} style={{ padding: "0 18px", border: "none", borderRadius: 10, background: `${GOLD}`, color: "#fff", fontWeight: 800, cursor: "pointer", opacity: name ? 1 : 0.5, boxShadow: "0 6px 16px rgba(193,39,45,0.3)" }}>Agregar</button>
         </div>
       </div>
-
       {/* Marcar entrada */}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 24, alignItems: "center", background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: `1px solid ${LINE}`, borderRadius: 18, padding: 16 }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: MUTED, marginRight: 4 }}>⏱ Marcar entrada:</span>
@@ -6695,7 +6374,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
           <span style={{ fontSize: 11.5, color: "#27AE60", fontWeight: 700 }}>✅ {selected} ya tiene un registro hoy</span>
         )}
       </div>
-
       {/* Marcar falta */}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 24, alignItems: "center", background: "#FFF6F5", border: "1px solid #F1C7C3", borderRadius: 18, padding: 16 }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: "#C0392B", marginRight: 4 }}>🚫 Marcar falta:</span>
@@ -6714,7 +6392,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
         </button>
         <span style={{ fontSize: 10.5, color: MUTED }}>Para días que ya pasaron y el empleado no vino — así el sistema no lo cuenta ni como trabajado ni como "sin marcar".</span>
       </div>
-
       {/* Filtros */}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16, alignItems: "center" }}>
         <input placeholder="🔍 Buscar empleado..." value={search} onChange={(e) => setSearch(e.target.value)} style={{ ...empInp(LINE, CREAM), maxWidth: 200, background: CARD }} />
@@ -6732,7 +6409,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
           </button>
         )}
       </div>
-
       <div style={{ display: "grid", gap: 12 }}>
         {visibleEmployees.length === 0 && (
           <div style={{ textAlign: "center", padding: "40px 20px", color: MUTED, background: CARD, borderRadius: 16, border: `1px dashed ${LINE}` }}>
@@ -6868,7 +6544,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
           );
         })}
       </div>
-
       <div style={{ background: "#fff", borderRadius: 20, padding: "16px 18px", marginTop: 24, border: `1px solid ${LINE}`, boxShadow: "0 1px 2px rgba(20,33,15,0.04), 0 8px 22px rgba(20,33,15,0.05)" }}>
         <div style={{ fontSize: 14, fontWeight: 800, color: CREAM, marginBottom: 6, display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: GOLD }} /> Registros de hoy
@@ -6897,7 +6572,6 @@ function EmpleadosView({ employees, clockRecords, payments, onAdd, onClockIn, on
     </div>
   );
 }
-
 function empInp(line, cream) {
   return { padding: "10px 12px", borderRadius: 12, border: `1px solid ${line}`, background: "#fff", color: cream, fontSize: 13, fontFamily: "inherit" };
 }
@@ -6908,14 +6582,11 @@ function EmployeeEditForm({ employee, onSave, onCancel }) {
   const [wage, setWage] = useState(String(employee.dailyWage || ""));
   const [accessPin, setAccessPin] = useState(employee.accessPin || "");
   const [restDay, setRestDay] = useState(employee.restDay === undefined || employee.restDay === null ? "" : String(employee.restDay));
-
   return (
-    <div style={{ background: "linear-gradient(160deg, #F7FAF3, #FFF3E0)", border: "2px solid #12A100", borderRadius: 12, padding: 16, marginTop: 4 }}>
+    <div style={{ background: "linear-gradient(160deg, #FFF8ED, #FFF3E0)", border: "2px solid #12A100", borderRadius: 12, padding: 16, marginTop: 4 }}>
       <div style={{ fontWeight: 800, fontSize: 13, marginBottom: 12, color: "#000000" }}>✏️ Editar datos del empleado</div>
-
       <label style={{ ...lbl, marginTop: 0 }}>Nombre completo</label>
       <input value={name} onChange={(e) => setName(e.target.value)} style={inp} />
-
       <label style={lbl}>Puesto</label>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {ROLES.map((r) => (
@@ -6924,15 +6595,14 @@ function EmployeeEditForm({ employee, onSave, onCancel }) {
             onClick={() => setRole(r)}
             style={{
               padding: "6px 12px", borderRadius: 20, cursor: "pointer", fontWeight: 700, fontSize: 12,
-              background: role === r ? "linear-gradient(135deg, #16B800, #0B8A00)" : "#fff",
-              color: role === r ? "#fff" : "#33442B", border: role === r ? "none" : "1px solid #E3E9DE",
+              background: role === r ? "linear-gradient(135deg, #D1453A, #E8862E)" : "#fff",
+              color: role === r ? "#fff" : "#5a4c3a", border: role === r ? "none" : "1px solid #E5D9C3",
             }}
           >
             {ROLE_ICONS[r]} {r}
           </button>
         ))}
       </div>
-
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: 140 }}>
           <label style={lbl}>Teléfono</label>
@@ -6943,30 +6613,27 @@ function EmployeeEditForm({ employee, onSave, onCancel }) {
           <input type="number" value={wage} onChange={(e) => setWage(e.target.value)} style={inp} />
         </div>
       </div>
-
       <label style={lbl}>😴 Día de descanso fijo</label>
       <select value={restDay} onChange={(e) => setRestDay(e.target.value)} style={inp}>
         <option value="">Ninguno (trabaja todos los días)</option>
         {WEEKDAY_NAMES.map((w, i) => <option key={i} value={i}>{w}</option>)}
       </select>
-      <div style={{ fontSize: 10.5, color: "#6B7A63", marginTop: 2, marginBottom: 6 }}>
+      <div style={{ fontSize: 10.5, color: "#8a7a63", marginTop: 2, marginBottom: 6 }}>
         Ese día no se le cuenta como falta si no marca entrada.
       </div>
-
       <label style={lbl}>🔐 PIN personal para Caja/Reportes/Historial</label>
       <input
         type="password" inputMode="numeric" value={accessPin}
         onChange={(e) => setAccessPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
         style={inp} placeholder="Dejar vacío = sin acceso a esas secciones"
       />
-      <div style={{ fontSize: 10.5, color: "#6B7A63", marginTop: 2 }}>
+      <div style={{ fontSize: 10.5, color: "#8a7a63", marginTop: 2 }}>
         Solo dale un PIN a las personas de confianza (dueño, cajero). Un mesero o cocinero sin PIN aquí no puede entrar a Caja, Reportes ni Historial desde ningún dispositivo.
       </div>
-
       <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
         <button
           onClick={onCancel}
-          style={{ flex: 1, padding: 11, borderRadius: 8, border: "1px solid #E3E9DE", background: "#fff", cursor: "pointer", fontWeight: 700, color: "#33442B" }}
+          style={{ flex: 1, padding: 11, borderRadius: 8, border: "1px solid #E5D9C3", background: "#fff", cursor: "pointer", fontWeight: 700, color: "#5a4c3a" }}
         >
           Cancelar
         </button>
@@ -6981,7 +6648,6 @@ function EmployeeEditForm({ employee, onSave, onCancel }) {
     </div>
   );
 }
-
 function PayCustomButton({ onPay }) {
   const [amt, setAmt] = useState("");
   return (
@@ -6997,10 +6663,8 @@ function PayCustomButton({ onPay }) {
     </>
   );
 }
-
 const lbl = { display: "block", fontSize: 12, fontWeight: 700, marginTop: 10, marginBottom: 4 };
-const inp = { width: "100%", padding: 9, borderRadius: 6, border: "1px solid #E3E9DE", fontSize: 14, boxSizing: "border-box" };
-
+const inp = { width: "100%", padding: 9, borderRadius: 6, border: "1px solid #E5D9C3", fontSize: 14, boxSizing: "border-box" };
 function printDayReport(dayStr, dateLabel, sales, expenses, income, spent, insumos, payroll, realProfit) {
   const daySales = sales.filter((s) => new Date(s.time).toDateString() === dayStr);
   const dayExpenses = expenses.filter((e) => new Date(e.time).toDateString() === dayStr);
@@ -7038,7 +6702,6 @@ function printDayReport(dayStr, dateLabel, sales, expenses, income, spent, insum
     </body></html>`;
   printHtml58(html);
 }
-
 function FiadosPendientesCard({ sales, onMarkPaid }) {
   const [showPaid, setShowPaid] = useState(false);
   const [payingId, setPayingId] = useState(null);
@@ -7055,16 +6718,13 @@ function FiadosPendientesCard({ sales, onMarkPaid }) {
     });
     return Object.entries(map).sort((a, b) => b[1] - a[1]);
   }, [pending]);
-
   if (allFiados.length === 0) return null;
-
   return (
     <div style={{ background: "#fff", border: "2px solid #E8862E", borderRadius: 18, padding: 20, marginBottom: 22 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
         <div style={{ fontWeight: 800, fontSize: 14, color: "#8a5a00" }}>📓 FIADOS — VENTAS PENDIENTES DE COBRO</div>
         <div style={{ fontWeight: 800, fontSize: 20, color: "#D1453A" }}>{money(totalPending)}</div>
       </div>
-
       {byPerson.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
           {byPerson.map(([name, amount]) => (
@@ -7075,17 +6735,16 @@ function FiadosPendientesCard({ sales, onMarkPaid }) {
           ))}
         </div>
       )}
-
       {pending.length === 0 ? (
         <p style={{ fontSize: 12.5, color: "#2E7D32", fontWeight: 700 }}>✅ No hay fiados pendientes de cobro.</p>
       ) : (
         <div style={{ display: "grid", gap: 6 }}>
           {pending.map((s) => (
-            <div key={s.id} style={{ background: "#F7FAF3", borderRadius: 10, padding: "9px 12px" }}>
+            <div key={s.id} style={{ background: "#FBF6EC", borderRadius: 10, padding: "9px 12px" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 13 }}>👤 {s.fiadoPerson || "Sin nombre"}</div>
-                  <div style={{ fontSize: 11, color: "#6B7A63" }}>{s.ref} · {new Date(s.time).toLocaleDateString("es-NI", { day: "numeric", month: "short" })}</div>
+                  <div style={{ fontSize: 11, color: "#8a7a63" }}>{s.ref} · {new Date(s.time).toLocaleDateString("es-NI", { day: "numeric", month: "short" })}</div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <span style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(s.total)}</span>
@@ -7095,10 +6754,10 @@ function FiadosPendientesCard({ sales, onMarkPaid }) {
                 </div>
               </div>
               {payingId === s.id && (
-                <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #E3E9DE", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                  <span style={{ fontSize: 11, color: "#6B7A63", fontWeight: 700 }}>¿Cómo pagó?</span>
+                <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #E5D9C3", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <span style={{ fontSize: 11, color: "#8a7a63", fontWeight: 700 }}>¿Cómo pagó?</span>
                   {["Efectivo", "Tarjeta", "Transferencia"].map((m) => (
-                    <button key={m} onClick={() => setPayMethod(m)} style={{ padding: "5px 11px", borderRadius: 7, border: payMethod === m ? "2px solid #E8862E" : "1px solid #E3E9DE", background: payMethod === m ? "rgba(232,163,61,0.12)" : "#fff", color: payMethod === m ? "#8a5a00" : "#33442B", fontWeight: 700, fontSize: 11.5, cursor: "pointer" }}>{m}</button>
+                    <button key={m} onClick={() => setPayMethod(m)} style={{ padding: "5px 11px", borderRadius: 7, border: payMethod === m ? "2px solid #E8862E" : "1px solid #E5D9C3", background: payMethod === m ? "rgba(232,163,61,0.12)" : "#fff", color: payMethod === m ? "#8a5a00" : "#5a4c3a", fontWeight: 700, fontSize: 11.5, cursor: "pointer" }}>{m}</button>
                   ))}
                   <button onClick={() => { onMarkPaid(s.id, payMethod); setPayingId(null); }} style={{ fontSize: 11.5, background: "#2E7D32", color: "#fff", border: "none", borderRadius: 7, padding: "6px 14px", cursor: "pointer", fontWeight: 800 }}>
                     Confirmar cobro
@@ -7109,16 +6768,15 @@ function FiadosPendientesCard({ sales, onMarkPaid }) {
           ))}
         </div>
       )}
-
       {paid.length > 0 && (
         <div style={{ marginTop: 14 }}>
-          <button onClick={() => setShowPaid((s) => !s)} style={{ fontSize: 11.5, background: "none", border: "1px solid #E3E9DE", borderRadius: 7, padding: "6px 12px", cursor: "pointer", color: "#6B7A63", fontWeight: 700 }}>
+          <button onClick={() => setShowPaid((s) => !s)} style={{ fontSize: 11.5, background: "none", border: "1px solid #E5D9C3", borderRadius: 7, padding: "6px 12px", cursor: "pointer", color: "#8a7a63", fontWeight: 700 }}>
             {showPaid ? "Ocultar" : "Ver"} fiados ya pagados ({paid.length})
           </button>
           {showPaid && (
             <div style={{ marginTop: 10, display: "grid", gap: 6 }}>
               {paid.map((s) => (
-                <div key={s.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#6B7A63", padding: "6px 10px", borderBottom: "1px solid #ECF0E7" }}>
+                <div key={s.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#8a7a63", padding: "6px 10px", borderBottom: "1px solid #F0E8D8" }}>
                   <span>👤 {s.fiadoPerson || "Sin nombre"} · {s.ref}</span>
                   <span>{money(s.total)} — pagado en {s.fiadoPaidMethod || "Efectivo"} {s.fiadoPaidAt ? new Date(s.fiadoPaidAt).toLocaleDateString("es-NI") : ""}</span>
                 </div>
@@ -7130,17 +6788,14 @@ function FiadosPendientesCard({ sales, onMarkPaid }) {
     </div>
   );
 }
-
 function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddExpense, onDeleteSale, onDeleteExpense, onClearDay, onClearMonth, clockRecords, onMarkFiadoPaid }) {
   const [selectedDate, setSelectedDate] = useState(() => {
     const d = new Date();
     const tz = d.getTimezoneOffset() * 60000;
     return new Date(d - tz).toISOString().slice(0, 10);
   });
-
   const dayStr = new Date(selectedDate + "T12:00:00").toDateString();
   const isToday = dayStr === todayStr();
-
   const todaySales = sales.filter((s) => new Date(s.time).toDateString() === dayStr);
   const dayPermanentSales = (salesLog || sales).filter((s) => new Date(s.time).toDateString() === dayStr);
   const todayExpenses = expenses.filter((e) => new Date(e.time).toDateString() === dayStr);
@@ -7155,7 +6810,6 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
   const foodCostPct = income > 0 ? Math.round((insumos / income) * 100) : 0;
   const count = todaySales.length;
   const lateToday = clockRecords.filter((r) => new Date(r.time).toDateString() === dayStr && r.late).length;
-
   const monthKey = selectedDate.slice(0, 7);
   const monthSales = sales.filter((s) => s.time.slice(0, 7) === monthKey);
   const monthExpenses = expenses.filter((e) => e.time.slice(0, 7) === monthKey);
@@ -7171,7 +6825,6 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
   const monthFoodCostPct = monthIncome > 0 ? Math.round((monthInsumos / monthIncome) * 100) : 0;
   const [yy, mm] = monthKey.split("-");
   const monthLabel = new Date(Number(yy), Number(mm) - 1, 1).toLocaleDateString("es-NI", { month: "long", year: "numeric" });
-
   const prevMonthDate = new Date(Number(yy), Number(mm) - 2, 1);
   const prevMonthKey = prevMonthDate.toISOString().slice(0, 7);
   const prevMonthLabel = prevMonthDate.toLocaleDateString("es-NI", { month: "long", year: "numeric" });
@@ -7185,7 +6838,6 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
   const prevMonthPayroll = (payments || []).filter((p) => p.time.slice(0, 7) === prevMonthKey).reduce((sum, p) => sum + p.amount, 0);
   const prevMonthRealProfit = prevMonthIncome - prevMonthSpent - prevMonthPayroll;
   const monthChangePct = prevMonthIncome > 0 ? Math.round(((monthIncome - prevMonthIncome) / prevMonthIncome) * 100) : null;
-
   const lastDayOfMonth = new Date(Number(yy), Number(mm), 0).getDate();
   function sumInDayRange(list, dayStart, dayEnd, key) {
     return (list || [])
@@ -7227,7 +6879,6 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
   }
   const q1Payroll = payrollInDayRange(1, 15);
   const q2Payroll = payrollInDayRange(16, lastDayOfMonth);
-
   const dayFiadoCollected = fiadoCollections(salesLog || sales, new Date(selectedDate + "T00:00:00"), new Date(selectedDate + "T23:59:59"));
   const cashToday = todaySales.reduce((sum, s) => sum + saleAmountByMethod(s, "Efectivo"), 0) + dayFiadoCollected.efectivo;
   const cardToday = todaySales.reduce((sum, s) => sum + saleAmountByMethod(s, "Tarjeta"), 0) + dayFiadoCollected.tarjeta;
@@ -7240,7 +6891,6 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
   });
   const peakHourEntry = Object.entries(hourlyMap).sort((a, b) => b[1] - a[1])[0];
   const peakHourLabel = peakHourEntry ? `${peakHourEntry[0]}:00 - ${Number(peakHourEntry[0]) + 1}:00` : null;
-
   function exportCSV() {
     const header = "Ticket,Referencia,Metodo,Subtotal,Descuento,Total,Hora\n";
     const rows = todaySales.map((s) => `${s.folio || s.id},"${s.ref}",${methodLabel(s)},${s.subtotal || s.total},${s.discountAmount || 0},${s.total},${new Date(s.time).toLocaleTimeString("es-NI")}`).join("\n");
@@ -7252,9 +6902,7 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
     a.click();
     URL.revokeObjectURL(url);
   }
-
   const EXPENSE_CATS = EXPENSE_CATEGORIES;
-
   const [desc, setDesc] = useState("");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Insumos");
@@ -7265,7 +6913,6 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
     const tz = d.getTimezoneOffset() * 60000;
     return new Date(d - tz).toISOString().slice(0, 10);
   });
-
   const todayExpensesByCat = useMemo(() => {
     return EXPENSE_CATS.map((cat) => ({
       ...cat,
@@ -7286,14 +6933,12 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
   const avgDailyExpense = monthExpensesTotal / Math.max(1, dayOfMonth);
   const topExpenseCat = monthExpensesByCat.slice().sort((a, b) => b.amount - a.amount)[0];
   const filteredTodayExpenses = expLogFilterCat === "all" ? todayExpenses : todayExpenses.filter((e) => (e.category || "Otro") === expLogFilterCat);
-
   const byItem = useMemo(() => {
     const map = {};
     todaySales.forEach((s) => s.items.forEach((it) => { map[it.name] = (map[it.name] || 0) + it.qty; }));
     return Object.entries(map).sort((a, b) => b[1] - a[1]);
   }, [todaySales]);
   const maxItemQty = byItem.length > 0 ? byItem[0][1] : 1;
-
   const last7Days = useMemo(() => {
     const arr = [];
     for (let i = 6; i >= 0; i--) {
@@ -7306,18 +6951,15 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
     return arr;
   }, [sales]);
   const max7 = Math.max(1, ...last7Days.map((d) => d.total));
-
-  const rCard = { background: "linear-gradient(175deg, #FFFFFF, #F7FAF3)", border: "1px solid rgba(18,161,0,0.14)", borderRadius: 14, padding: 14 };
-  const rLabel = { fontSize: 10.5, color: "#6B7A63", fontWeight: 700, letterSpacing: 0.5, marginBottom: 5 };
+  const rCard = { background: "linear-gradient(175deg, #FBF7EA, #F5EEDC)", border: "1px solid rgba(18,161,0,0.14)", borderRadius: 14, padding: 14 };
+  const rLabel = { fontSize: 10.5, color: "#5C7A3D", fontWeight: 700, letterSpacing: 0.5, marginBottom: 5 };
   const rValue = { fontSize: 20, fontWeight: 800, color: "#000000" };
-
   function shiftDate(days) {
     const d = new Date(selectedDate + "T12:00:00");
     d.setDate(d.getDate() + days);
     const tz = d.getTimezoneOffset() * 60000;
     setSelectedDate(new Date(d - tz).toISOString().slice(0, 10));
   }
-
   return (
     <div style={{ fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
       <style>{`
@@ -7327,12 +6969,11 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
         .rep-chip { transition: all 0.15s ease; }
         .rep-chip:hover { transform: translateY(-1px); filter: brightness(1.1); }
       `}</style>
-
       {/* HERO */}
       <div style={{
-        background: "linear-gradient(150deg, #FFFFFF 0%, #F1F8EB 100%)",
+        background: "linear-gradient(160deg, #F2ECD8, #211710 60%, #F2ECD8)",
         borderRadius: 22, padding: "26px 28px", marginBottom: 22, position: "relative", overflow: "hidden",
-        boxShadow: "0 10px 30px rgba(20,33,15,0.08)", border: "1px solid rgba(18,161,0,0.14)",
+        boxShadow: "0 18px 40px rgba(0,0,0,0.35)", border: "1px solid rgba(18,161,0,0.14)",
       }}>
         <div style={{ position: "absolute", top: -60, right: -60, width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle, rgba(18,161,0,0.10), transparent 70%)" }} />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14, position: "relative" }}>
@@ -7342,7 +6983,7 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
               <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 2.5, color: "#8FD9A8", textTransform: "uppercase" }}>{isToday ? "Reporte de hoy" : "Reporte histórico"}</span>
             </div>
             <h2 style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 30, margin: 0, color: "#000000", letterSpacing: 0.2 }}>Reportes</h2>
-            <div style={{ fontSize: 12, color: "#6B7A63", marginTop: 3, textTransform: "capitalize" }}>
+            <div style={{ fontSize: 12, color: "#5C7A3D", marginTop: 3, textTransform: "capitalize" }}>
               {new Date(selectedDate + "T12:00:00").toLocaleDateString("es-NI", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
             </div>
           </div>
@@ -7363,7 +7004,6 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
             )}
           </div>
         </div>
-
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, marginTop: 22, position: "relative" }}>
           {[
             { label: "INGRESOS", value: money(income), accent: "#27AE60" },
@@ -7372,48 +7012,44 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
             { label: "TICKET PROMEDIO", value: money(avgTicket), accent: "#12A100" },
           ].map((s, i) => (
             <div key={i} style={{ background: "rgba(18,161,0,0.035)", border: "1px solid rgba(18,161,0,0.14)", borderRadius: 14, padding: "13px 16px", borderLeft: `3px solid ${s.accent}` }}>
-              <div style={{ fontSize: 10, fontWeight: 700, color: "#6B7A63", letterSpacing: 1, marginBottom: 5 }}>{s.label}</div>
+              <div style={{ fontSize: 10, fontWeight: 700, color: "#5C7A3D", letterSpacing: 1, marginBottom: 5 }}>{s.label}</div>
               <div style={{ fontSize: 20, fontWeight: 800, color: "#000000" }}>{s.value}</div>
             </div>
           ))}
         </div>
       </div>
-
       <div style={{ ...rCard, marginBottom: 18 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "#12A100", marginBottom: 12, letterSpacing: 0.5 }}>📈 TENDENCIA DE VENTAS — ÚLTIMOS 7 DÍAS</div>
         <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 100 }}>
           {last7Days.map((d, i) => (
             <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
-              <div style={{ fontSize: 9.5, color: "#6B7A63", fontWeight: 700 }}>{d.total > 0 ? money(d.total).replace("C$", "") : ""}</div>
+              <div style={{ fontSize: 9.5, color: "#5C7A3D", fontWeight: 700 }}>{d.total > 0 ? money(d.total).replace("C$", "") : ""}</div>
               <div style={{ width: "100%", height: Math.max(4, (d.total / max7) * 66), background: "linear-gradient(180deg, #E8862E, #D1453A)", borderRadius: 5, boxShadow: d.total > 0 ? "0 0 12px rgba(232,163,61,0.3)" : "none" }} />
-              <div style={{ fontSize: 10.5, color: "#6B7A63", textTransform: "capitalize", fontWeight: 600 }}>{d.label}</div>
+              <div style={{ fontSize: 10.5, color: "#5C7A3D", textTransform: "capitalize", fontWeight: 600 }}>{d.label}</div>
             </div>
           ))}
         </div>
       </div>
-
-      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F3F6F0)", borderRadius: 16, padding: 18, marginBottom: 18, color: "#000000" }}>
+      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F2ECD8)", borderRadius: 16, padding: 18, marginBottom: 18, color: "#000000" }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "#12A100", letterSpacing: 0.5, marginBottom: 10 }}>💎 GANANCIA NETA REAL (hoy)</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 8, marginBottom: 10, fontSize: 11 }}>
-          <div><div style={{ color: "#6B7A63" }}>Ventas</div><div style={{ fontWeight: 800, fontSize: 14 }}>{money(income)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− Insumos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(insumos)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− Otros gastos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(otrosGastos)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− Nómina pagada</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(payroll)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>Ventas</div><div style={{ fontWeight: 800, fontSize: 14 }}>{money(income)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− Insumos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(insumos)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− Otros gastos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(otrosGastos)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− Nómina pagada</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(payroll)}</div></div>
         </div>
         <div style={{ borderTop: "1px solid rgba(18,161,0,0.15)", paddingTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ fontSize: 13, fontWeight: 700 }}>= Te queda realmente</span>
           <span style={{ fontSize: 22, fontWeight: 800, color: realProfit >= 0 ? "#00E676" : "#FF5252" }}>{money(realProfit)}</span>
         </div>
-        {income > 0 && <div style={{ fontSize: 11, color: "#6B7A63", marginTop: 8 }}>🍗 Costo de insumos: {foodCostPct}% de las ventas {foodCostPct > 35 ? "⚠️ (alto, ideal 30-35%)" : "✅"}</div>}
+        {income > 0 && <div style={{ fontSize: 11, color: "#5C7A3D", marginTop: 8 }}>🍗 Costo de insumos: {foodCostPct}% de las ventas {foodCostPct > 35 ? "⚠️ (alto, ideal 30-35%)" : "✅"}</div>}
       </div>
-
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12, marginBottom: 20 }}>
         <div style={rCard}><div style={rLabel}>PEDIDOS CERRADOS</div><div style={rValue}>{count}</div></div>
         <div style={rCard}><div style={rLabel}>TICKET PROMEDIO</div><div style={rValue}>{money(avgTicket)}</div></div>
         <div style={rCard}><div style={rLabel}>HORA PICO</div><div style={{ ...rValue, fontSize: 16 }}>{peakHourLabel || "—"}</div></div>
         <div style={rCard}><div style={rLabel}>LLEGADAS TARDE</div><div style={{ ...rValue, color: lateToday > 0 ? "#C0392B" : "#27AE60" }}>{lateToday}</div></div>
       </div>
-
       {income > 0 && (
         <div style={{ ...rCard, marginBottom: 20 }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: "#12A100", marginBottom: 12, letterSpacing: 0.5 }}>💳 MÉTODO DE PAGO (HOY)</div>
@@ -7445,26 +7081,24 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
           </div>
         </div>
       )}
-
-      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F3F6F0)", borderRadius: 16, padding: 18, marginBottom: 18, color: "#000000" }}>
+      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F2ECD8)", borderRadius: 16, padding: 18, marginBottom: 18, color: "#000000" }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "#12A100", letterSpacing: 0.5, marginBottom: 10 }}>💎 GANANCIA NETA REAL DEL MES — {monthLabel.toUpperCase()}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(100px, 1fr))", gap: 8, marginBottom: 10, fontSize: 11 }}>
-          <div><div style={{ color: "#6B7A63" }}>Ventas</div><div style={{ fontWeight: 800, fontSize: 14 }}>{money(monthIncome)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− Insumos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthInsumos)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− 💡 Luz</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthLuz)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− 🚰 Agua</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthAgua)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− Otros gastos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthSpent - monthInsumos - monthLuz - monthAgua)}</div></div>
-          <div><div style={{ color: "#6B7A63" }}>− Nómina pagada</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthPayroll)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>Ventas</div><div style={{ fontWeight: 800, fontSize: 14 }}>{money(monthIncome)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− Insumos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthInsumos)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− 💡 Luz</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthLuz)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− 🚰 Agua</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthAgua)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− Otros gastos</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthSpent - monthInsumos - monthLuz - monthAgua)}</div></div>
+          <div><div style={{ color: "#5C7A3D" }}>− Nómina pagada</div><div style={{ fontWeight: 800, fontSize: 14, color: "#D1453A" }}>{money(monthPayroll)}</div></div>
         </div>
         <div style={{ borderTop: "1px solid rgba(18,161,0,0.15)", paddingTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ fontSize: 13, fontWeight: 700 }}>= Te queda realmente este mes</span>
           <span style={{ fontSize: 22, fontWeight: 800, color: monthRealProfit >= 0 ? "#00E676" : "#FF5252" }}>{money(monthRealProfit)}</span>
         </div>
-        {monthIncome > 0 && <div style={{ fontSize: 11, color: "#6B7A63", marginTop: 8 }}>🍗 Costo de insumos: {monthFoodCostPct}% de las ventas {monthFoodCostPct > 35 ? "⚠️ (alto, ideal 30-35%)" : "✅"}</div>}
+        {monthIncome > 0 && <div style={{ fontSize: 11, color: "#5C7A3D", marginTop: 8 }}>🍗 Costo de insumos: {monthFoodCostPct}% de las ventas {monthFoodCostPct > 35 ? "⚠️ (alto, ideal 30-35%)" : "✅"}</div>}
       </div>
-
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#6B7A63", margin: 0, fontWeight: 700, letterSpacing: 0.5 }}>Balance del mes — {monthLabel}</h3>
+        <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#5C7A3D", margin: 0, fontWeight: 700, letterSpacing: 0.5 }}>Balance del mes — {monthLabel}</h3>
         {(monthSales.length > 0 || monthExpenses.length > 0) && (
           <button
             onClick={() => { if (window.confirm(`¿Borrar TODAS las ventas y gastos de ${monthLabel}? Esto no se puede deshacer.`)) onClearMonth(monthKey); }}
@@ -7490,19 +7124,19 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10 }}>
             <div>
-              <div style={{ fontSize: 10, color: "#6B7A63", fontWeight: 700, letterSpacing: 0.3 }}>VENDIDO</div>
+              <div style={{ fontSize: 10, color: "#5C7A3D", fontWeight: 700, letterSpacing: 0.3 }}>VENDIDO</div>
               <div style={{ fontSize: 15, fontWeight: 800, color: "#000000" }}>{money(prevMonthIncome)}</div>
             </div>
             <div>
-              <div style={{ fontSize: 10, color: "#6B7A63", fontWeight: 700, letterSpacing: 0.3 }}>INSUMOS</div>
+              <div style={{ fontSize: 10, color: "#5C7A3D", fontWeight: 700, letterSpacing: 0.3 }}>INSUMOS</div>
               <div style={{ fontSize: 15, fontWeight: 800, color: "#C0392B" }}>{money(prevMonthInsumos)}</div>
             </div>
             <div>
-              <div style={{ fontSize: 10, color: "#6B7A63", fontWeight: 700, letterSpacing: 0.3 }}>NÓMINA</div>
+              <div style={{ fontSize: 10, color: "#5C7A3D", fontWeight: 700, letterSpacing: 0.3 }}>NÓMINA</div>
               <div style={{ fontSize: 15, fontWeight: 800, color: "#C0392B" }}>{money(prevMonthPayroll)}</div>
             </div>
             <div>
-              <div style={{ fontSize: 10, color: "#6B7A63", fontWeight: 700, letterSpacing: 0.3 }}>GANANCIA REAL</div>
+              <div style={{ fontSize: 10, color: "#5C7A3D", fontWeight: 700, letterSpacing: 0.3 }}>GANANCIA REAL</div>
               <div style={{ fontSize: 15, fontWeight: 800, color: prevMonthRealProfit >= 0 ? "#27AE60" : "#C0392B" }}>{money(prevMonthRealProfit)}</div>
             </div>
           </div>
@@ -7522,83 +7156,76 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
         <div style={rCard}><div style={rLabel}>TICKET PROMEDIO (MES)</div><div style={rValue}>{money(monthSales.length > 0 ? monthIncome / monthSales.length : 0)}</div></div>
         <div style={rCard}><div style={rLabel}>DÍAS CON VENTAS</div><div style={rValue}>{new Set(monthSales.map((s) => s.time.slice(0, 10))).size}</div></div>
       </div>
-
-      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F3F6F0)", borderRadius: 18, padding: 20, marginBottom: 22, border: "1px solid rgba(18,161,0,0.2)", boxShadow: "0 8px 22px rgba(20,33,15,0.09)" }}>
+      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F2ECD8)", borderRadius: 18, padding: 20, marginBottom: 22, border: "1px solid rgba(18,161,0,0.2)", boxShadow: "0 10px 24px rgba(0,0,0,0.25)" }}>
         <div style={{ fontWeight: 800, fontSize: 14, color: "#12A100", letterSpacing: 0.5, marginBottom: 14 }}>📆 CONTROL QUINCENAL — {monthLabel.toUpperCase()}</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
           {[{ label: `QUINCENA 1 (1 al 15)`, sold: q1Sold, spent: q1Spent, payroll: q1Payroll, luz: q1Luz, agua: q1Agua }, { label: `QUINCENA 2 (16 al ${lastDayOfMonth})`, sold: q2Sold, spent: q2Spent, payroll: q2Payroll, luz: q2Luz, agua: q2Agua }].map((q) => (
             <div key={q.label} style={{ background: "rgba(18,161,0,0.06)", borderRadius: 12, padding: 14, border: "1px solid rgba(18,161,0,0.08)" }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: "#6B7A63", letterSpacing: 0.5, marginBottom: 10 }}>{q.label}</div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#14210F", marginBottom: 4 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#5C7A3D", letterSpacing: 0.5, marginBottom: 10 }}>{q.label}</div>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#fff", marginBottom: 4 }}>
                 <span style={{ opacity: 0.8 }}>Vendido</span><span style={{ fontWeight: 800 }}>{money(q.sold)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#14210F", marginBottom: 4 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#fff", marginBottom: 4 }}>
                 <span style={{ opacity: 0.8 }}>Gastado</span><span style={{ fontWeight: 800, color: "#D1453A" }}>-{money(q.spent)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "#14210F", marginBottom: 2, paddingLeft: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "#fff", marginBottom: 2, paddingLeft: 8 }}>
                 <span style={{ opacity: 0.6 }}>💡 Luz</span><span style={{ opacity: 0.8 }}>-{money(q.luz)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "#14210F", marginBottom: 4, paddingLeft: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, color: "#fff", marginBottom: 4, paddingLeft: 8 }}>
                 <span style={{ opacity: 0.6 }}>🚰 Agua</span><span style={{ opacity: 0.8 }}>-{money(q.agua)}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#14210F", marginBottom: 8 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#fff", marginBottom: 8 }}>
                 <span style={{ opacity: 0.8 }}>Nómina pagada</span><span style={{ fontWeight: 800, color: "#D1453A" }}>-{money(q.payroll)}</span>
               </div>
               <div style={{ borderTop: "1px solid rgba(18,161,0,0.15)", paddingTop: 8, display: "flex", justifyContent: "space-between" }}>
-                <span style={{ fontSize: 11, fontWeight: 700, color: "#6B7A63" }}>Ganancia real</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: "#5C7A3D" }}>Ganancia real</span>
                 <span style={{ fontSize: 18, fontWeight: 800, color: q.sold - q.spent - q.payroll >= 0 ? "#00E676" : "#FF5252" }}>{money(q.sold - q.spent - q.payroll)}</span>
               </div>
             </div>
           ))}
         </div>
       </div>
-
       <div style={{ background: "#FFF3E0", border: "1px solid #12A100", borderRadius: 12, padding: "12px 16px", marginBottom: 22, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-        <span style={{ fontSize: 12, color: "#33442B", fontWeight: 700 }}>💰 Ganancia real del mes completo (suma de ambas quincenas)</span>
+        <span style={{ fontSize: 12, color: "#5a4c3a", fontWeight: 700 }}>💰 Ganancia real del mes completo (suma de ambas quincenas)</span>
         <span style={{ fontWeight: 800, fontSize: 18, color: (q1Sold + q2Sold - q1Spent - q2Spent - q1Payroll - q2Payroll) >= 0 ? "#2E7D32" : "#D1453A" }}>
           {money(q1Sold + q2Sold - q1Spent - q2Spent - q1Payroll - q2Payroll)}
         </span>
       </div>
-
       <FiadosPendientesCard sales={sales} onMarkPaid={onMarkFiadoPaid} />
-
-      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F3F6F0)", borderRadius: 18, padding: 20, marginBottom: 22, border: "1px solid rgba(18,161,0,0.2)", boxShadow: "0 8px 22px rgba(20,33,15,0.09)" }}>
+      <div style={{ background: "linear-gradient(160deg, #FFFFFF, #F2ECD8)", borderRadius: 18, padding: 20, marginBottom: 22, border: "1px solid rgba(18,161,0,0.2)", boxShadow: "0 10px 24px rgba(0,0,0,0.25)" }}>
         <div style={{ fontWeight: 800, fontSize: 14, color: "#12A100", letterSpacing: 0.5, marginBottom: 14 }}>📊 GASTOS POR CATEGORÍA — {isToday ? "HOY" : new Date(selectedDate + "T12:00:00").toLocaleDateString("es-NI", { day: "numeric", month: "short" }).toUpperCase()}</div>
-
-
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 18 }}>
           <div style={{ background: "rgba(18,161,0,0.05)", borderRadius: 12, padding: 12, borderLeft: "3px solid #12A100" }}>
-            <div style={{ fontSize: 10.5, color: "#6B7A63" }}>GASTO DE HOY</div>
-            <div style={{ fontWeight: 800, fontSize: 17, color: "#14210F" }}>{money(todayExpensesTotal)}</div>
+            <div style={{ fontSize: 10.5, color: "#5C7A3D" }}>GASTO DE HOY</div>
+            <div style={{ fontWeight: 800, fontSize: 17, color: "#fff" }}>{money(todayExpensesTotal)}</div>
           </div>
           <div style={{ background: "rgba(18,161,0,0.05)", borderRadius: 12, padding: 12, borderLeft: "3px solid #E8862E" }}>
-            <div style={{ fontSize: 10.5, color: "#6B7A63" }}>ACUMULADO DEL MES</div>
-            <div style={{ fontWeight: 800, fontSize: 17, color: "#14210F" }}>{money(monthExpensesTotal)}</div>
+            <div style={{ fontSize: 10.5, color: "#5C7A3D" }}>ACUMULADO DEL MES</div>
+            <div style={{ fontWeight: 800, fontSize: 17, color: "#fff" }}>{money(monthExpensesTotal)}</div>
           </div>
           <div style={{ background: "rgba(18,161,0,0.05)", borderRadius: 12, padding: 12, borderLeft: "3px solid #3E7FD9" }}>
-            <div style={{ fontSize: 10.5, color: "#6B7A63" }}>PROMEDIO DIARIO DEL MES</div>
-            <div style={{ fontWeight: 800, fontSize: 17, color: "#14210F" }}>{money(avgDailyExpense)}</div>
+            <div style={{ fontSize: 10.5, color: "#5C7A3D" }}>PROMEDIO DIARIO DEL MES</div>
+            <div style={{ fontWeight: 800, fontSize: 17, color: "#fff" }}>{money(avgDailyExpense)}</div>
           </div>
           {topExpenseCat && topExpenseCat.amount > 0 && (
             <div style={{ background: "rgba(18,161,0,0.05)", borderRadius: 12, padding: 12, borderLeft: `3px solid ${topExpenseCat.color}` }}>
-              <div style={{ fontSize: 10.5, color: "#6B7A63" }}>MAYOR GASTO DEL MES</div>
-              <div style={{ fontWeight: 800, fontSize: 14, color: "#14210F" }}>{topExpenseCat.icon} {topExpenseCat.label}</div>
+              <div style={{ fontSize: 10.5, color: "#5C7A3D" }}>MAYOR GASTO DEL MES</div>
+              <div style={{ fontWeight: 800, fontSize: 14, color: "#fff" }}>{topExpenseCat.icon} {topExpenseCat.label}</div>
             </div>
           )}
         </div>
-
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 18 }}>
           {todayExpensesByCat.map((cat) => (
             <div key={cat.id} style={{ background: "rgba(18,161,0,0.05)", borderRadius: 12, padding: 12, borderLeft: `3px solid ${cat.color}` }}>
-              <div style={{ fontSize: 11, color: "#6B7A63", marginBottom: 3 }}>{cat.icon} {cat.label}</div>
-              <div style={{ fontWeight: 800, fontSize: 16, color: "#14210F" }}>{money(cat.amount)}</div>
+              <div style={{ fontSize: 11, color: "#5C7A3D", marginBottom: 3 }}>{cat.icon} {cat.label}</div>
+              <div style={{ fontWeight: 800, fontSize: 16, color: "#fff" }}>{money(cat.amount)}</div>
             </div>
           ))}
         </div>
-        <div style={{ fontSize: 11, fontWeight: 700, color: "#6B7A63", letterSpacing: 0.5, marginBottom: 10, borderTop: "1px solid rgba(18,161,0,0.1)", paddingTop: 14 }}>ACUMULADO DEL MES ({monthLabel.toUpperCase()})</div>
+        <div style={{ fontSize: 11, fontWeight: 700, color: "#5C7A3D", letterSpacing: 0.5, marginBottom: 10, borderTop: "1px solid rgba(18,161,0,0.1)", paddingTop: 14 }}>ACUMULADO DEL MES ({monthLabel.toUpperCase()})</div>
         {monthExpensesByCat.map((cat) => (
           <div key={cat.id} style={{ marginBottom: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#14210F", marginBottom: 3 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#fff", marginBottom: 3 }}>
               <span>{cat.icon} {cat.label} {cat.count > 0 ? <span style={{ color: "#8A7A62" }}>({cat.count})</span> : null}</span><span style={{ fontWeight: 700 }}>{money(cat.amount)}</span>
             </div>
             <div style={{ background: "rgba(18,161,0,0.08)", borderRadius: 6, height: 7, overflow: "hidden" }}>
@@ -7607,9 +7234,8 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
           </div>
         ))}
       </div>
-
-      <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#6B7A63" }}>Registrar gasto</h3>
-      <p style={{ fontSize: 11, color: "#6B7A63", marginTop: -4, marginBottom: 10 }}>
+      <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#8a7a63" }}>Registrar gasto</h3>
+      <p style={{ fontSize: 11, color: "#8a7a63", marginTop: -4, marginBottom: 10 }}>
         Podés poner la fecha real de la compra aunque no sea hoy — así los insumos que compraste otro día no se mezclan con la venta de hoy.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
@@ -7619,8 +7245,8 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
             onClick={() => setCategory(c.id)}
             style={{
               padding: "8px 16px", borderRadius: 8, border: "none", cursor: "pointer", fontWeight: 700, fontSize: 12,
-              background: category === c.id ? c.color : "#EDF2E8",
-              color: category === c.id ? "#fff" : "#33442B",
+              background: category === c.id ? c.color : "#F3ECE0",
+              color: category === c.id ? "#fff" : "#5a4c3a",
             }}
           >
             {c.icon} {c.label}
@@ -7645,41 +7271,39 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
           Agregar gasto
         </button>
       </div>
-
       {todayExpenses.length > 0 && (
         <div style={{ marginBottom: 20 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
-            <div style={{ fontSize: 12, fontWeight: 800, color: "#33442B", letterSpacing: 0.4 }}>GASTOS {isToday ? "DE HOY" : "DEL DÍA SELECCIONADO"} ({filteredTodayExpenses.length})</div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: "#5a4c3a", letterSpacing: 0.4 }}>GASTOS {isToday ? "DE HOY" : "DEL DÍA SELECCIONADO"} ({filteredTodayExpenses.length})</div>
             <select value={expLogFilterCat} onChange={(e) => setExpLogFilterCat(e.target.value)} style={{ ...inp, maxWidth: 190, padding: 6, fontSize: 12 }}>
               <option value="all">Todas las categorías</option>
               {EXPENSE_CATS.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
             </select>
           </div>
-          <div style={{ background: "#fff", border: "1px solid #E3E9DE", borderRadius: 12, overflow: "hidden" }}>
-            <div style={{ display: "grid", gridTemplateColumns: "130px 1fr 130px 100px", gap: 8, padding: "8px 14px", background: "#F0F4EB", fontSize: 10.5, fontWeight: 800, color: "#6B7A63", letterSpacing: 0.4 }}>
+          <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 12, overflow: "hidden" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "130px 1fr 130px 100px", gap: 8, padding: "8px 14px", background: "#F5EEE0", fontSize: 10.5, fontWeight: 800, color: "#8a7a63", letterSpacing: 0.4 }}>
               <span>CATEGORÍA</span><span>DESCRIPCIÓN / PROVEEDOR</span><span style={{ textAlign: "right" }}>MONTO</span><span></span>
             </div>
-            {filteredTodayExpenses.length === 0 && <div style={{ padding: 16, fontSize: 12, color: "#6B7A63", textAlign: "center" }}>No hay gastos con este filtro.</div>}
+            {filteredTodayExpenses.length === 0 && <div style={{ padding: 16, fontSize: 12, color: "#8a7a63", textAlign: "center" }}>No hay gastos con este filtro.</div>}
             {filteredTodayExpenses.slice().reverse().map((e) => {
               const meta = expenseCatMeta(e.category);
               return (
-                <div key={e.id} style={{ display: "grid", gridTemplateColumns: "130px 1fr 130px 100px", gap: 8, padding: "9px 14px", borderTop: "1px solid #F0F4EB", fontSize: 12.5, alignItems: "center" }}>
+                <div key={e.id} style={{ display: "grid", gridTemplateColumns: "130px 1fr 130px 100px", gap: 8, padding: "9px 14px", borderTop: "1px solid #F5EEE0", fontSize: 12.5, alignItems: "center" }}>
                   <span style={{ display: "inline-block", background: `${meta.color}18`, color: meta.color, borderRadius: 8, padding: "2px 8px", fontWeight: 800, fontSize: 10.5, width: "fit-content" }}>
                     {meta.icon} {meta.label}
                   </span>
-                  <span>{e.description}{e.provider ? <span style={{ color: "#6B7A63" }}> — 🚚 {e.provider}</span> : ""}</span>
+                  <span>{e.description}{e.provider ? <span style={{ color: "#8a7a63" }}> — 🚚 {e.provider}</span> : ""}</span>
                   <span style={{ textAlign: "right", fontWeight: 800, color: "#D1453A" }}>-{money(e.amount)}</span>
-                  <button onClick={() => onDeleteExpense(e.id)} style={{ background: "none", border: "none", color: "#6B7A63", cursor: "pointer", padding: 2, justifySelf: "end" }}><X size={14} /></button>
+                  <button onClick={() => onDeleteExpense(e.id)} style={{ background: "none", border: "none", color: "#8a7a63", cursor: "pointer", padding: 2, justifySelf: "end" }}><X size={14} /></button>
                 </div>
               );
             })}
           </div>
         </div>
       )}
-
       <div style={{ ...rCard, marginBottom: 22 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "#12A100", marginBottom: 14, letterSpacing: 0.5 }}>🏆 PRODUCTOS MÁS VENDIDOS {isToday ? "(HOY)" : ""}</div>
-        {byItem.length === 0 && <p style={{ color: "#6B7A63", fontSize: 13 }}>Aún no hay ventas registradas ese día.</p>}
+        {byItem.length === 0 && <p style={{ color: "#5C7A3D", fontSize: 13 }}>Aún no hay ventas registradas ese día.</p>}
         {byItem.map(([name, qty], i) => (
           <div key={name} style={{ marginBottom: 10 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 4, color: "#000000" }}>
@@ -7691,19 +7315,18 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
           </div>
         ))}
       </div>
-
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 20, marginBottom: 12 }}>
-        <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#6B7A63", margin: 0, fontWeight: 700, letterSpacing: 0.5 }}>🧾 Consumo por pedido — Historial de cobros</h3>
+        <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#5C7A3D", margin: 0, fontWeight: 700, letterSpacing: 0.5 }}>🧾 Consumo por pedido — Historial de cobros</h3>
         <span style={{ fontSize: 10, color: "#27AE60", background: "rgba(74,222,128,0.12)", padding: "3px 10px", borderRadius: 20, fontWeight: 700 }}>🔒 Permanente — nunca se borra</span>
       </div>
-      {dayPermanentSales.length === 0 && <p style={{ color: "#6B7A63" }}>Sin cobros ese día.</p>}
+      {dayPermanentSales.length === 0 && <p style={{ color: "#5C7A3D" }}>Sin cobros ese día.</p>}
       <div style={{ display: "grid", gap: 12 }}>
         {dayPermanentSales.slice().reverse().map((s) => (
-          <div key={s.id} style={{ background: "linear-gradient(175deg, #FFFFFF, #F7FAF3)", border: "1px solid rgba(18,161,0,0.14)", borderRadius: 14, overflow: "hidden" }}>
+          <div key={s.id} style={{ background: "linear-gradient(175deg, #FBF7EA, #F5EEDC)", border: "1px solid rgba(18,161,0,0.14)", borderRadius: 14, overflow: "hidden" }}>
             <div style={{ background: "rgba(18,161,0,0.03)", padding: "11px 15px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6, borderBottom: "1px solid rgba(18,161,0,0.1)" }}>
               <div>
                 <span style={{ fontWeight: 800, fontSize: 13.5, color: "#000000" }}>{s.kind === "delivery" ? "🛵" : "🍽️"} {s.ref}</span>
-                <span style={{ fontSize: 11, color: "#6B7A63", marginLeft: 8 }}>{new Date(s.time).toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })} · {methodLabel(s)}{s.discountAmount > 0 ? ` · 🏷️ -${money(s.discountAmount)}` : ""}</span>
+                <span style={{ fontSize: 11, color: "#5C7A3D", marginLeft: 8 }}>{new Date(s.time).toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })} · {methodLabel(s)}{s.discountAmount > 0 ? ` · 🏷️ -${money(s.discountAmount)}` : ""}</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ fontWeight: 800, fontSize: 15, color: "#12A100" }}>{money(s.total)}</span>
@@ -7711,7 +7334,7 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
             </div>
             <div style={{ padding: "9px 15px" }}>
               {s.items.map((it) => (
-                <div key={it.menuId} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "3px 0", color: "#6B7A63" }}>
+                <div key={it.menuId} style={{ display: "flex", justifyContent: "space-between", fontSize: 12, padding: "3px 0", color: "#5C7A3D" }}>
                   <span><strong style={{ color: "#000000" }}>{it.qty}x</strong> {it.name}{it.notes ? <span style={{ color: "#E8846B", fontStyle: "italic" }}> — {it.notes}</span> : ""}</span>
                   <span>{money(it.price * it.qty)}</span>
                 </div>
@@ -7723,15 +7346,13 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
     </div>
   );
 }
-
-const statCard = { background: "#fff", border: "1px solid #E3E9DE", borderRadius: 10, padding: 14 };
-const statLabel = { fontSize: 12, color: "#6B7A63", marginBottom: 4 };
+const statCard = { background: "#fff", border: "1px solid #E5D9C3", borderRadius: 10, padding: 14 };
+const statLabel = { fontSize: 12, color: "#8a7a63", marginBottom: 4 };
 const statValue = { fontSize: 22, fontWeight: 800 };
 // ===== Recibos para impresora térmica de 58 mm =====
 // El driver "Generic / Text Only" ignora el diseño (columnas, tamaños, colores) y pega los pedazos de texto.
 // Por eso cada recibo se arma como TEXTO PLANO: una línea = una cadena ya alineada con espacios, 32 columnas.
 const THERMAL_COLS = 32;
-
 // Solo caracteres que cualquier térmica imprime bien (sin tildes, ñ, ¡, emojis, etc.)
 function thermalAscii(s) {
   return String(s == null ? "" : s)
@@ -7779,82 +7400,51 @@ function twoCols(left, right, cols) {
 function centerLine(t, cols) {
   return " ".repeat(Math.max(0, Math.floor((cols - t.length) / 2))) + t;
 }
-
 // Cada línea del recibo = { t: texto, a: "l"|"c" (alineación), b: negrita, s: 0 | "h" (alto doble) | "2" (doble ancho y alto) }
 function thermalOpsForSale(sale, cols = THERMAL_COLS) {
   const O = [];
-  const fill = (pat) => pat.repeat(Math.ceil(cols / pat.length)).slice(0, cols);
-  const orn = fill("*=");     // cenefa decorativa
-  const thin = fill("-");
-  const dots = fill(". ");
-  const dbl = fill("=");
+  const sep = "-".repeat(cols);
+  const dbl = "=".repeat(cols);
   const add = (t, o = {}) => O.push({ t, a: "l", b: false, s: 0, ...o });
   const ctr = (t, o = {}) => wrapText(thermalAscii(t), o.s === "2" ? Math.floor(cols / 2) : cols).forEach((x) => add(x, { a: "c", ...o }));
   const two = (a2, b2, o = {}) => twoCols(thermalAscii(a2), thermalAscii(b2), cols).forEach((x) => add(x, o));
   const d = new Date(sale.time);
-  const fecha = d.toLocaleDateString("es-NI");
-  const hora = d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" });
+  const fecha = `${d.toLocaleDateString("es-NI")} ${d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`;
   const tipo = sale.kind === "delivery" ? "DELIVERY" : sale.kind === "encargo" ? "ENCARGO" : "MESA";
-  const units = (sale.items || []).reduce((n, it) => n + (Number(it.qty) || 0), 0);
-
-  // Encabezado de marca
-  add(orn);
-  add("");
   ctr("EL SABOR", { b: true, s: "2" });
   ctr("DE LO NUESTRO", { b: true, s: "2" });
-  add("");
-  ctr("~ MASATEPE - NICARAGUA ~", { b: true });
-  ctr("Sabor casero de verdad");
-  add(orn);
-
-  // Datos del documento
-  if (sale.preview) {
-    add("");
-    ctr("PRE-CUENTA", { b: true, s: "h" });
-    ctr("(no es factura)");
-    add("");
-  }
-  two(fecha, hora);
-  if (sale.folio && !sale.preview) two("Factura No.", String(sale.folio).padStart(5, "0"), { b: true });
+  ctr("MASATEPE - MASAYA - NICARAGUA");
+  add(sep);
+  add(thermalAscii(fecha));
+  if (sale.folio) add("Factura No. " + String(sale.folio).padStart(5, "0"), { b: true });
+  if (sale.reprint) ctr("*** REIMPRESION ***", { b: true });
   two(sale.ref || "", tipo, { b: true });
-  if (sale.phone) two("Tel.", sale.phone);
-
-  // Detalle
-  add(thin);
-  two("DESCRIPCION", "IMPORTE", { b: true });
-  add(thin);
+  add(sep);
   (sale.items || []).forEach((it) => {
     two(`${it.qty}x ${it.name}`, money(it.price * it.qty));
-    if (it.notes) wrapText(thermalAscii("> " + it.notes), cols - 3).forEach((x) => add("   " + x));
+    if (it.notes) wrapText(thermalAscii("> " + it.notes), cols - 2).forEach((x) => add("  " + x));
   });
-  add(dots);
-  two("Articulos", String(units));
   if (sale.discountAmount > 0) {
+    add(sep);
     two("Subtotal", money(sale.subtotal || sale.total));
     two("Descuento" + (sale.discountLabel ? " (" + sale.discountLabel + ")" : ""), "-" + money(sale.discountAmount));
   }
-
-  // Total destacado
   add(dbl);
   two("TOTAL", money(sale.total), { b: true, s: "h" });
   add(dbl);
-
-  // Pago
-  if (!sale.preview) {
-    two("Forma de pago", methodLabel(sale));
-    if (sale.tip > 0) two("Propina", money(sale.tip));
-    if (sale.cashGiven > 0) {
-      two("Recibido", money(sale.cashGiven), { b: true });
-      two("Vuelto", money(sale.change || 0), { b: true });
-    }
+  two("Pago", methodLabel(sale));
+  if (sale.tip > 0) {
+    two("Propina", money(sale.tip));
+    two("TOTAL A PAGAR", money((sale.total || 0) + sale.tip), { b: true });
   }
-
-  // Despedida
-  add("");
-  add(orn);
-  ctr(sale.preview ? "GRACIAS POR SU PREFERENCIA" : "GRACIAS POR SU COMPRA", { b: true });
-  ctr("Vuelva pronto");
-  add(orn);
+  if (sale.paidWith != null) {
+    add(sep);
+    two("RECIBIDO", money(sale.paidWith), { b: true });
+    two("VUELTO", money(sale.changeGiven || 0), { b: true });
+  }
+  add(sep);
+  ctr("GRACIAS POR SU COMPRA", { b: true });
+  ctr("VUELVA PRONTO");
   return O;
 }
 // Texto plano a partir de las ops (vista previa e impresión por navegador)
@@ -7871,7 +7461,7 @@ function opsFromLines(lines) {
   const trimmedEnd = [...lines];
   while (trimmedEnd.length && trimmedEnd[trimmedEnd.length - 1].trim() === "") trimmedEnd.pop();
   let firstDone = false;
-  const mapped = trimmedEnd.map((l) => {
+  return trimmedEnd.map((l) => {
     const t = l.trim();
     if (!t) return { t: "", a: "l", b: false, s: 0 };
     const centered = /^\s+\S/.test(l) && !/\S\s{2,}\S/.test(l);
@@ -7881,10 +7471,7 @@ function opsFromLines(lines) {
     if (!firstDone) { firstDone = true; o = { t, a: "c", b: true, s: "h" }; }
     return o;
   });
-  const orn = "*=".repeat(THERMAL_COLS / 2);
-  return [{ t: orn, a: "l", b: false, s: 0 }, ...mapped, { t: "", a: "l", b: false, s: 0 }, { t: orn, a: "l", b: false, s: 0 }];
 }
-
 // Convierte los comprobantes HTML (corte, encargos, pago a empleado, reporte del día) a líneas de texto
 function htmlToThermalLines(html, cols = THERMAL_COLS) {
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -7952,11 +7539,9 @@ function htmlToThermalLines(html, cols = THERMAL_COLS) {
   out.push("", "", "", "", "");
   return out;
 }
-
 function thermEsc(s) {
   return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
-
 // --- Respaldo: imprimir con el navegador (solo texto, sin estilos) ---
 function printThermalLinesBrowser(lines) {
   const body = lines.map((l) => `<div class="l">${thermEsc(l) || " "}</div>`).join("");
@@ -7977,9 +7562,8 @@ function printThermalLinesBrowser(lines) {
   setTimeout(() => {
     try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) {}
     setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 60000);
-  }, 60);
+  }, 300);
 }
-
 // --- Impresión directa ESC/POS: letras grandes, negrita, centrado ---
 function escposFromOps(ops, withCutter) {
   const bytes = [];
@@ -8016,47 +7600,14 @@ function loadQZ() {
   }
   return qzLoadPromise;
 }
-let qzReady = false;
-let qzConnectPromise = null;
-// Conecta a QZ Tray y espera a que la conexión esté realmente establecida (evita el error "sendData is not a function",
-// que pasa cuando se manda a imprimir mientras el websocket todavía está "conectando").
-async function ensureQZ(forceReconnect) {
+async function printViaQZ(bytes, printerName) {
   const qz = await loadQZ();
-  if (!forceReconnect && qzReady && qz.websocket.isActive()) return qz;
-  if (!qzConnectPromise) {
-    qzConnectPromise = (async () => {
-      qzReady = false;
-      try { if (qz.websocket.isActive()) await qz.websocket.disconnect(); } catch (e) {}
-      try { qz.websocket.setClosedCallbacks(() => { qzReady = false; }); } catch (e) {}
-      await qz.websocket.connect({ retries: 2, delay: 1 });
-      qzReady = true;
-    })().finally(() => { qzConnectPromise = null; });
-  }
-  await qzConnectPromise;
-  return qz;
-}
-async function sendToQZ(qz, bytes, printerName, lookup) {
-  // Rápido: se usa el nombre directo (sin buscar en la lista de impresoras). Solo se busca si el primer intento falla.
-  let printer = printerName;
-  if (lookup) {
-    printer = await qz.printers.find(printerName);
-    if (Array.isArray(printer)) printer = printer[0];
-  }
+  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 1, delay: 1 });
+  let printer = await qz.printers.find(printerName);
+  if (Array.isArray(printer)) printer = printer[0];
   const cfg = qz.configs.create(printer);
   await qz.print(cfg, [{ type: "raw", format: "command", flavor: "base64", data: bytesToBase64(bytes) }]);
 }
-async function printViaQZ(bytes, printerName) {
-  let qz = await ensureQZ(false);
-  try {
-    await sendToQZ(qz, bytes, printerName, false);
-  } catch (e) {
-    // Conexión a medias o vencida: se reconecta desde cero y se reintenta una vez.
-    qzReady = false;
-    qz = await ensureQZ(true);
-    await sendToQZ(qz, bytes, printerName, true);
-  }
-}
-
 function getPrinterSettings() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem("pos_printer_settings") || "{}"); } catch (e) {}
@@ -8065,7 +7616,6 @@ function getPrinterSettings() {
 function savePrinterSettings(s) {
   try { localStorage.setItem("pos_printer_settings", JSON.stringify(s)); } catch (e) {}
 }
-
 // Punto único de impresión: directo por QZ si está activado; si falla, cae al navegador.
 async function printThermalOps(ops, override, opts = {}) {
   if (typeof window !== "undefined" && window.__thermalCapture) { window.__thermalCapture(ops); return { ok: true, via: "test" }; }
@@ -8085,20 +7635,6 @@ async function printThermalOps(ops, override, opts = {}) {
 }
 function printHtml58(html) { return printThermalOps(opsFromLines(htmlToThermalLines(html))); }
 function printThermalReceipt(sale) { return printThermalOps(thermalOpsForSale(sale)); }
-// Recibo / pre-cuenta de una orden ABIERTA: solo imprime. No cierra, no cobra, no toca la orden ni las ventas.
-function buildPreviewSale(kind, ref, items, phone) {
-  const list = (items || []).map((it) => ({ ...it }));
-  const total = orderTotal(list);
-  return {
-    id: Date.now(), preview: true, kind: kind === "table" ? "mesa" : kind, ref, phone: phone || "",
-    items: list, subtotal: total, discountAmount: 0, total, tip: 0, time: new Date().toISOString(),
-  };
-}
-function printOrderReceipt(kind, ref, items, phone) {
-  if (!items || !items.length) return;
-  return printThermalReceipt(buildPreviewSale(kind, ref, items, phone));
-}
-
 function PrinterSettingsModal({ onClose }) {
   const initial = getPrinterSettings();
   const [mode, setMode] = useState(initial.mode);
@@ -8106,7 +7642,6 @@ function PrinterSettingsModal({ onClose }) {
   const [cut, setCut] = useState(initial.cut);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-
   async function test() {
     setBusy(true);
     setMsg(null);
@@ -8164,11 +7699,9 @@ function PrinterSettingsModal({ onClose }) {
     </div>
   );
 }
-
 function ReceiptModal({ sale, onClose }) {
   const date = new Date(sale.time);
   const [contact, setContact] = useState(sale.phone || "");
-
   const receiptText = [
     RESTAURANT_NAME,
     date.toLocaleString("es-NI"),
@@ -8179,11 +7712,11 @@ function ReceiptModal({ sale, onClose }) {
     ...(sale.discountAmount > 0 ? [`Subtotal: ${money(sale.subtotal)}`, `Descuento (${sale.discountLabel}): -${money(sale.discountAmount)}`] : []),
     `Total: ${money(sale.total)}`,
     `Pago: ${methodLabel(sale)}`,
-    ...(sale.cashGiven > 0 ? [`Recibido: ${money(sale.cashGiven)}`, `Vuelto: ${money(sale.change || 0)}`] : []),
+    ...(sale.tip > 0 ? [`Propina: ${money(sale.tip)}`, `Total a pagar: ${money((sale.total || 0) + sale.tip)}`] : []),
+    ...(sale.paidWith != null ? [`Recibido: ${money(sale.paidWith)}`, `Vuelto: ${money(sale.changeGiven || 0)}`] : []),
     "",
     "¡Gracias por su compra!",
   ].join("\n");
-
   function sendWhatsapp() {
     const digits = contact.replace(/[^0-9]/g, "");
     const url = digits
@@ -8195,21 +7728,18 @@ function ReceiptModal({ sale, onClose }) {
     const url = `mailto:${contact.includes("@") ? contact : ""}?subject=${encodeURIComponent("Recibo - " + RESTAURANT_NAME)}&body=${encodeURIComponent(receiptText)}`;
     window.open(url, "_blank");
   }
-
   const ORANGE = "#E8862E";
   const INK = "#1a1410";
-  const MUTED = "#6B7A63";
-  const LINE = "#E3E9DE";
-
+  const MUTED = "#8a7a63";
+  const LINE = "#E5D9C3";
   return (
     <div
-      onClick={onClose}
       style={{ position: "fixed", inset: 0, background: "rgba(20,14,8,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 12 }}
     >
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&display=swap');`}</style>
       <div
         onClick={(e) => e.stopPropagation()}
-        style={{ background: "#FFFFFF", borderRadius: 16, width: "100%", maxWidth: 300, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)", border: `1px solid ${LINE}` }}
+        style={{ background: "#FBF7EA", borderRadius: 16, width: "100%", maxWidth: 300, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)", border: `1px solid ${LINE}` }}
       >
         <div style={{ display: "flex", justifyContent: "flex-end", padding: "6px 8px 0", flexShrink: 0 }}>
           <button
@@ -8220,14 +7750,12 @@ function ReceiptModal({ sale, onClose }) {
             <X size={14} />
           </button>
         </div>
-
         <div style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch" }}>
           <div style={{ background: "#fff", margin: "2px 10px 10px", borderRadius: 6, boxShadow: "0 1px 6px rgba(0,0,0,0.2)", padding: "12px 10px", overflowX: "auto" }}>
             <pre id="printable-receipt" style={{ margin: 0, fontFamily: '"Courier New", Courier, monospace', fontSize: 12, lineHeight: 1.35, color: "#000", fontWeight: 700, whiteSpace: "pre" }}>
               {thermalLinesForSale(sale).join("\n")}
             </pre>
           </div>
-
           <div style={{ padding: "4px 12px 10px" }}>
             <input
               placeholder="WhatsApp o correo (opcional)"
@@ -8245,8 +7773,7 @@ function ReceiptModal({ sale, onClose }) {
             </div>
           </div>
         </div>
-
-        <div style={{ display: "flex", gap: 8, padding: 10, borderTop: `1px solid ${LINE}`, flexShrink: 0, background: "#FFFFFF" }}>
+        <div style={{ display: "flex", gap: 8, padding: 10, borderTop: `1px solid ${LINE}`, flexShrink: 0, background: "#FBF7EA" }}>
           <button onClick={onClose} style={{ flex: 1, padding: 11, borderRadius: 10, border: `1px solid ${LINE}`, background: "#fff", cursor: "pointer", fontWeight: 700 }}>Cerrar</button>
           <button
             onClick={() => printThermalReceipt(sale)}
@@ -8270,17 +7797,15 @@ function CuentaCard({ o, onCharge }) {
   const [cashGiven, setCashGiven] = useState("");
   const [selectedIds, setSelectedIds] = useState([]);
   const [evenN, setEvenN] = useState(0);
-
-  const DARK = "#EEF3E9";
-  const DARK2 = "#E9F0E3";
+  const DARK = "#1a130d";
+  const DARK2 = "#2a1f16";
   const GOLD = "#12A100";
   const EMBER = "#D1453A";
   const AMBER = "#E8862E";
   const BLUE = "#3E7FD9";
   const TEXT = "#000000";
-  const MUTED = "#6B7A63";
+  const MUTED = "#5C7A3D";
   const LINE = "rgba(18,161,0,0.18)";
-
   const subtotal = orderTotal(o.items);
   const isSplitting = panel === "dividir";
   const chargeItems = isSplitting ? o.items.filter((it) => selectedIds.includes(it.menuId)) : o.items;
@@ -8299,7 +7824,6 @@ function CuentaCard({ o, onCharge }) {
   const accent = o.kind === "table" ? "#E8846B" : (o.type === "pickup" ? AMBER : BLUE);
   const icon = o.kind === "table" ? "🍽️" : (o.type === "pickup" ? "🥡" : "🛵");
   const canSplit = o.kind === "table" && o.items.length > 1;
-
   const chip = (active, color) => ({
     padding: "4px 9px", borderRadius: 20, cursor: "pointer", fontWeight: 800, fontSize: 10.5,
     border: active ? `1.5px solid ${color}` : `1px solid ${LINE}`,
@@ -8307,7 +7831,6 @@ function CuentaCard({ o, onCharge }) {
     color: active ? color : MUTED,
   });
   const fieldStyle = { padding: 7, borderRadius: 8, border: `1px solid ${LINE}`, background: "#fff", color: TEXT, fontSize: 12.5, fontFamily: "inherit", boxSizing: "border-box" };
-
   function togglePanel(id) {
     setPanel(panel === id ? null : id);
     if (id === "dividir") setSelectedIds([]);
@@ -8320,22 +7843,19 @@ function CuentaCard({ o, onCharge }) {
     if (blocked) return;
     playChaChing();
     if (isSplitting) {
-      onCharge(o.kind, o.id, method, null, null, selectedIds, bank, fiadoPerson, cashGiven);
+      onCharge(o.kind, o.id, method, null, null, selectedIds, bank, fiadoPerson);
       setSelectedIds([]); setPanel(null); setCashGiven("");
     } else {
-      onCharge(o.kind, o.id, method, disc, tip, undefined, bank, fiadoPerson, cashGiven);
+      onCharge(o.kind, o.id, method, disc, tip, undefined, bank, fiadoPerson);
     }
   }
-
   const tools = [
     ...(canSplit ? [{ id: "dividir", label: "✂️ Dividir", color: BLUE }, { id: "partes", label: "🧮 Partes", color: "#9C63D8" }] : []),
     { id: "desc", label: dv > 0 ? "🏷️ Desc. ✓" : "🏷️ Desc.", color: EMBER },
     { id: "propina", label: Number(tip) > 0 ? "🙌 Propina ✓" : "🙌 Propina", color: GOLD },
   ];
-
   const payOptions = [{ id: "Efectivo", icon: "💵" }, { id: "Tarjeta", icon: "💳" }, { id: "Transferencia", icon: "🏦", short: "Transf." }, { id: "Fiado", icon: "📓" }];
   const quick = [dueTotal, 100, 200, 500, 1000].filter((v, i, a) => a.indexOf(v) === i && v >= dueTotal && v > 0).slice(0, 4);
-
   let btnLabel;
   if (needsBank && !bank) btnLabel = "Selecciona el banco";
   else if (method === "Fiado" && !fiadoPerson.trim()) btnLabel = "Escribí a nombre de quién";
@@ -8343,9 +7863,8 @@ function CuentaCard({ o, onCharge }) {
   else if (isSplitting) btnLabel = `✂️ Cobrar seleccionados · ${money(chargeTotal)}`;
   else if (method === "Fiado") btnLabel = `📓 Dejar fiado · ${money(dueTotal)}`;
   else btnLabel = `✓ Cobrar ${money(dueTotal)}`;
-
   return (
-    <div style={{ background: "#FFFFFF", border: `1px solid ${LINE}`, borderRadius: 14, overflow: "hidden", boxShadow: "0 8px 20px rgba(20,33,15,0.09)", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
+    <div style={{ background: "#FBF7EA", border: `1px solid ${LINE}`, borderRadius: 14, overflow: "hidden", boxShadow: "0 8px 20px rgba(0,0,0,0.12)", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
       {/* Encabezado delgado con el total a la vista */}
       <div style={{ background: `linear-gradient(160deg, ${DARK}, ${DARK2})`, borderBottom: `2px solid ${accent}`, padding: "8px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
@@ -8355,7 +7874,6 @@ function CuentaCard({ o, onCharge }) {
         </div>
         <span style={{ color: "#fff", fontWeight: 800, fontSize: 17 }}>{money(dueTotal)}</span>
       </div>
-
       <div style={{ padding: 10 }}>
         {/* Productos */}
         <div style={{ maxHeight: 96, overflowY: "auto", marginBottom: 6 }}>
@@ -8368,20 +7886,17 @@ function CuentaCard({ o, onCharge }) {
             </div>
           ))}
         </div>
-
         {(discountAmt > 0 || tipAmt > 0) && (
           <div style={{ fontSize: 10, color: MUTED, marginBottom: 5 }}>
             Subtotal {money(subtotal)}{discountAmt > 0 ? ` · desc. -${money(discountAmt)}` : ""}{tipAmt > 0 ? ` · propina +${money(tipAmt)}` : ""}
           </div>
         )}
-
         {/* Herramientas */}
         <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: panel ? 6 : 8 }}>
           {tools.map((t) => (
             <button key={t.id} onClick={() => togglePanel(t.id)} style={chip(panel === t.id, t.color)}>{t.label}</button>
           ))}
         </div>
-
         {panel === "desc" && (
           <div style={{ display: "flex", gap: 5, marginBottom: 8 }}>
             <select value={discType} onChange={(e) => setDiscType(e.target.value)} style={{ ...fieldStyle, maxWidth: 66 }}>
@@ -8414,7 +7929,6 @@ function CuentaCard({ o, onCharge }) {
             {evenN > 0 && <span style={{ fontSize: 11.5, color: TEXT }}>c/u <strong>{money(dueTotal / evenN)}</strong></span>}
           </div>
         )}
-
         {/* Método de pago */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 5, marginBottom: 7 }}>
           {payOptions.map((opt) => {
@@ -8428,7 +7942,6 @@ function CuentaCard({ o, onCharge }) {
             );
           })}
         </div>
-
         {needsBank && (
           <div style={{ display: "flex", gap: 5, marginBottom: 7 }}>
             {["BAC", "Lafise", "BanPro"].map((bk) => (
@@ -8436,11 +7949,9 @@ function CuentaCard({ o, onCharge }) {
             ))}
           </div>
         )}
-
         {method === "Fiado" && (
           <input placeholder="¿A nombre de quién queda fiado?" value={fiadoPerson} onChange={(e) => setFiadoPerson(e.target.value)} style={{ ...fieldStyle, width: "100%", marginBottom: 7, borderColor: AMBER }} />
         )}
-
         {method === "Efectivo" && (
           <div style={{ marginBottom: 7 }}>
             <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginBottom: 5 }}>
@@ -8464,7 +7975,6 @@ function CuentaCard({ o, onCharge }) {
             )}
           </div>
         )}
-
         {/* Cobrar */}
         <button
           disabled={blocked}
@@ -8472,7 +7982,7 @@ function CuentaCard({ o, onCharge }) {
           style={{
             width: "100%", padding: 11, border: "none", borderRadius: 11, color: "#fff", fontWeight: 800, fontSize: 13.5,
             cursor: blocked ? "not-allowed" : "pointer",
-            background: blocked ? "rgba(18,161,0,0.12)" : isSplitting ? `linear-gradient(135deg, ${BLUE}, #2A5FB0)` : method === "Fiado" ? `linear-gradient(135deg, ${AMBER}, ${EMBER})` : `linear-gradient(135deg, #16B800, #0B8A00)`,
+            background: blocked ? "rgba(18,161,0,0.12)" : isSplitting ? `linear-gradient(135deg, ${BLUE}, #2A5FB0)` : method === "Fiado" ? `linear-gradient(135deg, ${AMBER}, ${EMBER})` : `linear-gradient(135deg, ${EMBER}, ${AMBER})`,
             boxShadow: blocked ? "none" : "0 6px 16px rgba(193,39,45,0.28)",
           }}
         >
