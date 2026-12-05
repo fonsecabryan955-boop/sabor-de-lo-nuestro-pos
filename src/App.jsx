@@ -337,6 +337,15 @@ export default function App() {
     };
   }, []);
 
+  // Deja QZ Tray conectado de antemano (y lo vigila) para que imprimir sea inmediato.
+  useEffect(() => {
+    if (getPrinterSettings().mode !== "qz") return;
+    const warm = () => { if (getPrinterSettings().mode === "qz" && !qzReady) ensureQZ(false).catch(() => {}); };
+    warm();
+    const iv = setInterval(warm, 15000);
+    return () => clearInterval(iv);
+  }, []);
+
   function playReadyBeep() {
     const ctx = audioCtxRef.current;
     if (!ctx) return;
@@ -7777,7 +7786,7 @@ function printThermalLinesBrowser(lines) {
   setTimeout(() => {
     try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) {}
     setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 60000);
-  }, 300);
+  }, 60);
 }
 
 // --- Impresión directa ESC/POS: letras grandes, negrita, centrado ---
@@ -7835,21 +7844,25 @@ async function ensureQZ(forceReconnect) {
   await qzConnectPromise;
   return qz;
 }
-async function sendToQZ(qz, bytes, printerName) {
-  let printer = await qz.printers.find(printerName);
-  if (Array.isArray(printer)) printer = printer[0];
+async function sendToQZ(qz, bytes, printerName, lookup) {
+  // Rápido: se usa el nombre directo (sin buscar en la lista de impresoras). Solo se busca si el primer intento falla.
+  let printer = printerName;
+  if (lookup) {
+    printer = await qz.printers.find(printerName);
+    if (Array.isArray(printer)) printer = printer[0];
+  }
   const cfg = qz.configs.create(printer);
   await qz.print(cfg, [{ type: "raw", format: "command", flavor: "base64", data: bytesToBase64(bytes) }]);
 }
 async function printViaQZ(bytes, printerName) {
   let qz = await ensureQZ(false);
   try {
-    await sendToQZ(qz, bytes, printerName);
+    await sendToQZ(qz, bytes, printerName, false);
   } catch (e) {
     // Conexión a medias o vencida: se reconecta desde cero y se reintenta una vez.
     qzReady = false;
     qz = await ensureQZ(true);
-    await sendToQZ(qz, bytes, printerName);
+    await sendToQZ(qz, bytes, printerName, true);
   }
 }
 
