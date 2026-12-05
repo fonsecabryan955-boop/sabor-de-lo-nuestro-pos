@@ -97,6 +97,9 @@ const WING_SAUCES = [
 function money(n) {
   return "C$" + (n || 0).toLocaleString("es-NI", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+function nextFolio(log) {
+  return (log || []).reduce((m, x) => Math.max(m, Number(x.folio) || 0), 0) + 1;
+}
 function orderTotal(items) {
   return items.reduce((sum, it) => sum + it.price * it.qty, 0);
 }
@@ -850,7 +853,7 @@ function AppInner() {
       ? payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method || "Efectivo", amount: Math.round((Number(p.amount) * total / paidSum) * 100) / 100 }))
       : [];
     const sale = {
-      id: Date.now(), folio: salesLog.length + 1, kind: "encargo", ref: e.customer,
+      id: Date.now(), folio: nextFolio(salesLog), kind: "encargo", ref: e.customer,
       items: e.items && e.items.length ? e.items : [{ menuId: `encargo-${e.id}`, name: e.description || "Encargo especial", price: total, qty: 1 }],
       subtotal: total, discountAmount: 0, discountLabel: null, total, tip: 0,
       method: finalMethod, splitPayments, bank: (finalMethod === "Tarjeta" || finalMethod === "Transferencia") && settleBank ? settleBank : null,
@@ -1007,7 +1010,7 @@ function AppInner() {
       const remainingItems = splitting ? t.items.filter((it) => !itemMenuIds.includes(it.menuId)) : [];
       if (!chargedItems.length) return;
       const { subtotal, discountAmount, total } = computeTotal(chargedItems);
-      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "mesa", ref: `Mesa ${t.id}${splitting ? " (parte)" : ""}`, items: chargedItems, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
+      const sale = { id: Date.now(), folio: nextFolio(salesLog), kind: "mesa", ref: `Mesa ${t.id}${splitting ? " (parte)" : ""}`, items: chargedItems, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
       const invResult = deductInventoryForSale(chargedItems);
       const next = {
         ...state,
@@ -1023,7 +1026,7 @@ function AppInner() {
       const d = deliveries.find((d) => d.id === id);
       if (!d.items.length) return;
       const { subtotal, discountAmount, total } = computeTotal(d.items);
-      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "delivery", ref: d.customer, phone: d.phone, items: d.items, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
+      const sale = { id: Date.now(), folio: nextFolio(salesLog), kind: "delivery", ref: d.customer, phone: d.phone, items: d.items, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
       const invResult = deductInventoryForSale(d.items);
       const next = {
         ...state,
@@ -1180,20 +1183,34 @@ function AppInner() {
   function setSalesGoal(amount) {
     persist({ ...state, salesGoal: Number(amount) || 0 });
   }
+  // Una venta vive en dos listas (turno/reportes e historial permanente): al borrarla se quita de las dos,
+  // así desaparece también de la Meta, el Corte de caja, Reportes, Historial y el total de hoy.
+  function voidSales(ids) {
+    if (adminUnlocked !== "Dueño/Administrador") {
+      window.alert("Solo el Dueño/Administrador puede borrar ventas.");
+      return;
+    }
+    const set = new Set((ids || []).map((x) => String(x)));
+    persist({
+      ...state,
+      sales: sales.filter((x) => !set.has(String(x.id))),
+      salesLog: salesLog.filter((x) => !set.has(String(x.id))),
+    });
+  }
   function deleteSale(id) {
-    persist({ ...state, sales: sales.filter((s) => s.id !== id) });
+    voidSales([id]);
   }
   function markFiadoAsPaid(id, method, bank) {
     persist(markFiadoPaid(state, id, method, bank));
   }
   function deleteSalesLogEntry(id) {
-    persist({ ...state, salesLog: salesLog.filter((s) => s.id !== id) });
+    voidSales([id]);
   }
   function deleteExpensesLogEntry(id) {
-    persist({ ...state, expensesLog: expensesLog.filter((e) => e.id !== id) });
+    persist({ ...state, expenses: expenses.filter((e) => e.id !== id), expensesLog: expensesLog.filter((e) => e.id !== id) });
   }
   function deleteExpense(id) {
-    persist({ ...state, expenses: expenses.filter((e) => e.id !== id) });
+    persist({ ...state, expenses: expenses.filter((e) => e.id !== id), expensesLog: expensesLog.filter((e) => e.id !== id) });
   }
   function clearDay(dayStr) {
     persist({
@@ -1379,7 +1396,7 @@ function AppInner() {
           (adminUnlocked ? (
             <>
               <LockNowButton onLock={() => setAdminUnlocked(null)} unlockedBy={adminUnlocked} />
-              <CajaView tables={tables} deliveries={deliveries} sales={sales} expenses={expenses} employees={employees} cashSessions={cashSessions} onOpenSession={openCashSession} onCloseSession={closeCashSession} onCharge={closeTicket} onAddExpense={addExpense} onDeleteExpense={deleteExpense} pin={pin} onChangePin={(p) => persist({ ...state, pin: p })} salesGoal={salesGoal} onSetGoal={setSalesGoal} />
+              <CajaView canVoid={adminUnlocked === "Dueño/Administrador"} onVoidSales={voidSales} salesLog={salesLog} tables={tables} deliveries={deliveries} sales={sales} expenses={expenses} employees={employees} cashSessions={cashSessions} onOpenSession={openCashSession} onCloseSession={closeCashSession} onCharge={closeTicket} onAddExpense={addExpense} onDeleteExpense={deleteExpense} pin={pin} onChangePin={(p) => persist({ ...state, pin: p })} salesGoal={salesGoal} onSetGoal={setSalesGoal} />
             </>
           ) : (
             <PinGate pin={pin} employees={employees} onUnlock={(name) => setAdminUnlocked(name)} title="Caja protegida" subtitle="Ingresá el PIN para abrir la caja" />
@@ -3651,7 +3668,7 @@ function CashKeypad({ value, onChange }) {
     </div>
   );
 }
-function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions, onOpenSession, onCloseSession, onCharge, onAddExpense, onDeleteExpense, pin, onChangePin, salesGoal, onSetGoal }) {
+function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, expenses, employees, cashSessions, onOpenSession, onCloseSession, onCharge, onAddExpense, onDeleteExpense, pin, onChangePin, salesGoal, onSetGoal }) {
   const abiertas = [
     ...tables.filter((t) => t.items.length > 0).map((t) => ({ kind: "table", id: t.id, label: `Mesa ${t.id}`, ...t })),
     ...deliveries.filter((d) => d.items.length > 0 && d.kitchenStatus !== "entregado").map((d) => ({ kind: "delivery", id: d.id, label: `${d.customer}`, ...d })),
@@ -3791,7 +3808,7 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
         </div>
       )}
       <GoalBar sales={sales} salesGoal={salesGoal} onSetGoal={onSetGoal} />
-      <RecentReceiptsPanel sales={sales} onView={(sale) => setReprintSale({ ...sale, reprint: true })} />
+      <RecentReceiptsPanel sales={sales} salesLog={salesLog} canVoid={canVoid} onVoid={onVoidSales} onView={(sale) => setReprintSale({ ...sale, reprint: true })} />
       <CorteCaja sales={sales} expenses={expenses} employees={employees} cashSessions={cashSessions} onOpenSession={onOpenSession} onCloseSession={onCloseSession} onAddExpense={onAddExpense} onDeleteExpense={onDeleteExpense} />
       {abiertas.length === 0 && (
         <div style={{ textAlign: "center", padding: "60px 20px", color: MUTED, background: CARD, borderRadius: 20, border: `1px dashed ${LINE}` }}>
@@ -4151,16 +4168,35 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
     </div>
   );
 }
-// Últimos recibos: para volver a ver o reimprimir una venta ya cobrada (el recibo ya no se pierde al cerrarlo).
-function RecentReceiptsPanel({ sales, onView }) {
+// Últimos recibos: ver / reimprimir una venta y, solo el Dueño/Administrador, anular ventas (p. ej. pruebas).
+// Anular borra la venta de TODO el sistema: Caja, Meta, Reportes, Historial y total de hoy.
+function RecentReceiptsPanel({ sales, salesLog, canVoid, onVoid, onView }) {
   const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState({});
+  const [confirming, setConfirming] = useState(false);
   const INK = "#1a1410";
   const ORANGE = "#E8862E";
-  const GREEN = "#12A100";
+  const RED = "#D1453A";
   const MUTED = "#5C7A3D";
   const LINE = "rgba(18,161,0,0.18)";
-  const recent = [...(sales || [])].sort((a, b) => new Date(b.time) - new Date(a.time)).slice(0, 8);
+  const merged = {};
+  [...(salesLog || []), ...(sales || [])].forEach((x) => { merged[x.id] = x; });
+  const recent = Object.values(merged).sort((a2, b2) => new Date(b2.time) - new Date(a2.time)).slice(0, 25);
   if (recent.length === 0) return null;
+  const chosen = recent.filter((x) => picked[x.id]);
+  const chosenTotal = chosen.reduce((sum, x) => sum + (Number(x.total) || 0), 0);
+  const todayKey = new Date().toDateString();
+  function pickToday() {
+    const next = {};
+    recent.forEach((x) => { if (new Date(x.time).toDateString() === todayKey) next[x.id] = true; });
+    setPicked(next);
+  }
+  function doVoid() {
+    onVoid(chosen.map((x) => x.id));
+    setPicked({});
+    setConfirming(false);
+  }
+  const smallBtn = { padding: "6px 12px", borderRadius: 20, fontWeight: 800, fontSize: 11.5, cursor: "pointer" };
   return (
     <div style={{ marginBottom: 18 }}>
       <button
@@ -4170,26 +4206,56 @@ function RecentReceiptsPanel({ sales, onView }) {
         🧾 Últimos recibos ({recent.length}) <span style={{ color: MUTED, fontWeight: 700 }}>{open ? "▲" : "▼"}</span>
       </button>
       {open && (
-        <div style={{ marginTop: 8, background: "#FBF7EA", border: `1px solid ${LINE}`, borderRadius: 14, padding: "4px 14px" }}>
+        <div style={{ marginTop: 8, background: "#FBF7EA", border: `1px solid ${LINE}`, borderRadius: 14, padding: "8px 14px" }}>
+          {canVoid ? (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "4px 0 10px", borderBottom: `1px dashed ${LINE}` }}>
+              <button onClick={pickToday} style={{ ...smallBtn, border: `1.5px solid ${MUTED}`, background: "#fff", color: INK }}>Seleccionar las de hoy</button>
+              {chosen.length > 0 && <button onClick={() => setPicked({})} style={{ ...smallBtn, border: `1px solid ${LINE}`, background: "#fff", color: MUTED }}>Quitar selección</button>}
+              <button
+                disabled={chosen.length === 0}
+                onClick={() => setConfirming(true)}
+                style={{ ...smallBtn, marginLeft: "auto", border: "none", color: "#fff", background: `linear-gradient(135deg, ${RED}, ${ORANGE})`, opacity: chosen.length ? 1 : 0.4 }}
+              >
+                🗑️ Anular seleccionadas{chosen.length ? ` (${chosen.length} · ${money(chosenTotal)})` : ""}
+              </button>
+            </div>
+          ) : (
+            <div style={{ fontSize: 11, color: MUTED, fontWeight: 700, padding: "2px 0 8px" }}>🔒 Solo el Dueño/Administrador puede anular ventas.</div>
+          )}
           {recent.map((sale, i) => (
-            <div key={sale.id || i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: i === recent.length - 1 ? "none" : `1px dashed ${LINE}`, flexWrap: "wrap" }}>
+            <div key={sale.id || i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: i === recent.length - 1 ? "none" : `1px dashed ${LINE}`, flexWrap: "wrap", background: picked[sale.id] ? "rgba(209,69,58,0.07)" : "transparent" }}>
+              {canVoid && (
+                <input type="checkbox" checked={!!picked[sale.id]} onChange={(e) => setPicked((p) => ({ ...p, [sale.id]: e.target.checked }))} style={{ width: 18, height: 18, cursor: "pointer" }} />
+              )}
               <div style={{ flex: 1, minWidth: 150 }}>
                 <div style={{ fontWeight: 800, fontSize: 13, color: INK }}>
                   {sale.folio ? `#${String(sale.folio).padStart(5, "0")} · ` : ""}{sale.ref}
                 </div>
                 <div style={{ fontSize: 11, color: MUTED }}>
-                  {new Date(sale.time).toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })} · {methodLabel(sale)}
+                  {new Date(sale.time).toLocaleDateString("es-NI")} {new Date(sale.time).toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })} · {methodLabel(sale)}
                 </div>
               </div>
               <div style={{ fontWeight: 800, fontSize: 14, color: INK }}>{money(sale.total)}</div>
-              <button
-                onClick={() => onView(sale)}
-                style={{ padding: "6px 12px", borderRadius: 20, border: `1.5px solid ${ORANGE}`, background: "rgba(232,134,46,0.10)", color: ORANGE, fontWeight: 800, fontSize: 11.5, cursor: "pointer" }}
-              >
+              <button onClick={() => onView(sale)} style={{ ...smallBtn, border: `1.5px solid ${ORANGE}`, background: "rgba(232,134,46,0.10)", color: ORANGE }}>
                 Ver / Reimprimir
               </button>
             </div>
           ))}
+        </div>
+      )}
+      {confirming && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(20,14,8,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 70, padding: 14 }}>
+          <div style={{ background: "#FBF7EA", borderRadius: 18, maxWidth: 380, width: "100%", padding: 22, textAlign: "center", boxShadow: "0 24px 60px rgba(0,0,0,0.45)" }}>
+            <div style={{ fontSize: 38 }}>🗑️</div>
+            <div style={{ fontWeight: 800, fontSize: 17, color: INK, marginTop: 4 }}>¿Anular {chosen.length} {chosen.length === 1 ? "venta" : "ventas"}?</div>
+            <div style={{ fontSize: 13, color: INK, marginTop: 8, lineHeight: 1.45 }}>
+              Se borrarán por <b>{money(chosenTotal)}</b> de todo el sistema: Caja, Meta de ventas, Reportes e Historial. <b>No se puede deshacer.</b>
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
+              <button onClick={() => setConfirming(false)} style={{ flex: 1, padding: 12, borderRadius: 12, border: `1px solid ${LINE}`, background: "#fff", fontWeight: 800, cursor: "pointer" }}>Cancelar</button>
+              <button onClick={doVoid} style={{ flex: 1, padding: 12, borderRadius: 12, border: "none", background: `linear-gradient(135deg, ${RED}, ${ORANGE})`, color: "#fff", fontWeight: 800, cursor: "pointer" }}>Sí, borrar</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
