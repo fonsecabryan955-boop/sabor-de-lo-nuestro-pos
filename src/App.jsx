@@ -214,6 +214,19 @@ function todayStr() {
 // Cascarón premium: menú lateral verde oscuro + barra superior de vidrio (en celular el menú es un cajón que se abre con ☰)
 function ShellChrome({ nav, view, onNav, badgeCount, connError, connStatus, lastSync, audioReady, onSound, notifPermission, onNotif, adminUnlocked, onBackup, onPrinter, branchName, showBranch, salesLog }) {
   const [open, setOpen] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); setQ(""); setSel(0); }
+      else if (e.key === "Escape") setPalette(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  const norm = (t) => String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const palResults = nav.filter((n) => norm(n.label).includes(norm(q)));
   const GROUPS = [
     { label: "Operación", ids: ["mesas", "cocina", "caja", "delivery", "encargos"] },
     { label: "Negocio", ids: ["promos", "clientes", "empleados", "inventario"] },
@@ -264,6 +277,13 @@ function ShellChrome({ nav, view, onNav, badgeCount, connError, connStatus, last
         .shell-topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px 28px; background: rgba(247,242,230,0.78); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(18,161,0,0.12); }
         .shell-burger { display: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid rgba(18,161,0,0.25); background: #fff; font-size: 18px; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
         .shell-scrim { display: none; }
+        .shell-search { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(18,161,0,0.22); background: #fff; font-weight: 700; font-size: 12.5px; color: #14210F; cursor: pointer; font-family: inherit; }
+        .shell-search kbd { font-family: inherit; font-size: 10.5px; font-weight: 800; color: #5C7A3D; background: rgba(18,161,0,0.08); border-radius: 6px; padding: 2px 6px; }
+        .shell-pal-bg { position: fixed; inset: 0; z-index: 120; background: rgba(6,38,15,0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 14px 0; }
+        .shell-pal { width: 100%; max-width: 480px; background: #FBF7EA; border-radius: 20px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,0.4); border: 1px solid rgba(18,161,0,0.2); animation: shellViewIn 0.18s ease; }
+        .shell-pal input { width: 100%; box-sizing: border-box; border: none; border-bottom: 1px solid rgba(18,161,0,0.15); padding: 16px 18px; font-size: 15px; font-weight: 700; background: transparent; font-family: inherit; box-shadow: none; }
+        .shell-pal-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 18px; border: none; background: transparent; font-weight: 700; font-size: 14px; cursor: pointer; text-align: left; font-family: inherit; color: #14210F; }
+        .shell-pal-item.sel { background: rgba(18,161,0,0.12); }
         @keyframes shellPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
         @media (max-width: 960px) {
           .shell-outer { padding-left: 0; }
@@ -271,6 +291,7 @@ function ShellChrome({ nav, view, onNav, badgeCount, connError, connStatus, last
           .shell-side.open { transform: none; }
           .shell-scrim { display: block; position: fixed; inset: 0; z-index: 85; background: rgba(6,38,15,0.5); backdrop-filter: blur(2px); }
           .shell-burger { display: flex; }
+          .shell-search span, .shell-search kbd { display: none; }
           .shell-topbar { padding: 10px 14px; }
         }
         @media print { .shell-side, .shell-topbar, .shell-scrim { display: none !important; } .shell-outer { padding-left: 0 !important; } }
@@ -328,12 +349,84 @@ function ShellChrome({ nav, view, onNav, badgeCount, connError, connStatus, last
           <div style={{ fontSize: 12.5, fontWeight: 800, color: "#000", textTransform: "capitalize" }}>{dateLabel}</div>
           {showBranch && <div style={{ fontSize: 10.5, fontWeight: 700, color: "#12A100" }}>📍 {branchName}</div>}
         </div>
-        <div style={{ marginLeft: "auto" }}>
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
+          <button className="shell-search" onClick={() => { setPalette(true); setQ(""); setSel(0); }} title="Ir rápido a una sección (Ctrl + K)">
+            🔍 <span>Ir a…</span> <kbd>Ctrl K</kbd>
+          </button>
           <TodayChip salesLog={salesLog} />
         </div>
       </header>
+      {palette && (
+        <div className="shell-pal-bg" onClick={() => setPalette(false)}>
+          <div className="shell-pal" onClick={(e) => e.stopPropagation()}>
+            <input
+              autoFocus
+              placeholder="¿A dónde quieres ir?  (Mesas, Caja, Clientes…)"
+              value={q}
+              onChange={(e) => { setQ(e.target.value); setSel(0); }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") { e.preventDefault(); setSel((v) => Math.min(v + 1, Math.max(0, palResults.length - 1))); }
+                else if (e.key === "ArrowUp") { e.preventDefault(); setSel((v) => Math.max(v - 1, 0)); }
+                else if (e.key === "Enter" && palResults[sel]) { go(palResults[sel].id); setPalette(false); }
+              }}
+            />
+            <div style={{ maxHeight: "50vh", overflowY: "auto", padding: "6px 0" }}>
+              {palResults.length === 0 && <div style={{ padding: "14px 18px", fontSize: 13, color: "#5C7A3D" }}>Nada coincide con “{q}”.</div>}
+              {palResults.map((n, i) => {
+                const Icon = n.icon;
+                return (
+                  <button key={n.id} className={"shell-pal-item" + (i === sel ? " sel" : "")} onMouseEnter={() => setSel(i)} onClick={() => { go(n.id); setPalette(false); }}>
+                    <Icon size={18} /> <span style={{ flex: 1 }}>{n.label}</span>
+                    {view === n.id && <span style={{ fontSize: 10.5, color: "#12A100", fontWeight: 800 }}>● aquí</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
+}
+// Número que "corre" suavemente hasta su nuevo valor
+function CountUp({ value, format }) {
+  const target = Number(value) || 0;
+  const [shown, setShown] = useState(target);
+  const curRef = useRef(target);
+  useEffect(() => {
+    const from = curRef.current;
+    if (from === target) return undefined;
+    const t0 = performance.now();
+    const dur = 650;
+    let raf;
+    const tick = (t) => {
+      const p = Math.min(1, (t - t0) / dur);
+      const e = 1 - Math.pow(1 - p, 3);
+      const cur = p >= 1 ? target : from + (target - from) * e;
+      curRef.current = cur;
+      setShown(cur);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  return <>{format ? format(shown) : Math.round(shown)}</>;
+}
+// Lluvia de confeti (se usa al alcanzar la meta de ventas)
+function fireConfetti() {
+  try {
+    const colors = ["#12A100", "#E8862E", "#F2C14E", "#D1453A", "#5BFF8A", "#ffffff"];
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden";
+    for (let i = 0; i < 80; i++) {
+      const p = document.createElement("span");
+      const size = 6 + Math.random() * 7;
+      p.style.cssText = `position:absolute;top:-24px;left:${Math.random() * 100}%;width:${size}px;height:${size * 1.6}px;background:${colors[i % colors.length]};border-radius:2px;transform:rotate(${Math.random() * 360}deg);animation:confettiFall ${2.4 + Math.random() * 1.8}s ${Math.random() * 0.7}s cubic-bezier(.2,.7,.3,1) forwards`;
+      wrap.appendChild(p);
+    }
+    document.body.appendChild(wrap);
+    setTimeout(() => wrap.remove(), 5400);
+  } catch (e) {}
 }
 // Pantalla de carga con la marca del restaurante
 function SplashScreen() {
@@ -372,7 +465,7 @@ function TodayChip({ salesLog }) {
     >
       <span>🕐 {now.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}</span>
       <span style={{ width: 1, height: 14, background: "rgba(18,161,0,0.3)" }} />
-      <span style={{ color: "#12A100" }}>Hoy {money(total)}</span>
+      <span style={{ color: "#12A100" }}>Hoy <CountUp value={total} format={money} /></span>
       <span style={{ color: "#5C7A3D", fontWeight: 700 }}>{todays.length} {todays.length === 1 ? "venta" : "ventas"}</span>
     </span>
   );
@@ -1319,6 +1412,7 @@ function AppInner() {
           .shell-view { animation: shellViewIn 0.3s ease; }
           @keyframes shellBadgePop { 0% { transform: scale(0.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
           .shell-badge { animation: shellBadgePop 0.35s ease; }
+          @keyframes confettiFall { to { transform: translateY(108vh) rotate(760deg); } }
           @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
           }
@@ -1887,6 +1981,7 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
   const libres = tables.filter((t) => t.items.length === 0).length;
   const ocupadas = tables.length - libres;
   const floorTotal = tables.reduce((sum, t) => sum + orderTotal(t.items), 0);
+  const occPct = tables.length ? Math.round((ocupadas / tables.length) * 100) : 0;
   const tableToRemove = tables.find((t) => t.id === confirmRemoveId);
   const fallbackSection = sections[0]?.name || "Salón Principal";
   const toneOf = (t) => tableTone(t.kitchenStatus, t.items.length > 0);
@@ -1902,10 +1997,10 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
   };
   const ghostBtn = { display: "flex", alignItems: "center", gap: 7, padding: "9px 15px", borderRadius: 12, cursor: "pointer", fontWeight: 700, fontSize: 12.5, border: `1px solid ${UI.line}`, background: "#fff", color: UI.text, fontFamily: "inherit" };
   const stats = [
-    { label: "Mesas", value: tables.length, dot: UI.text },
-    { label: "Ocupadas", value: ocupadas, dot: UI.red },
-    { label: "Libres", value: libres, dot: UI.green },
-    { label: "En mesa ahora", value: money(floorTotal), dot: UI.amber },
+    { label: "Mesas", num: tables.length, icon: "🍽️", dot: "#14210F" },
+    { label: "Ocupadas", num: ocupadas, icon: "🔥", dot: UI.red },
+    { label: "Libres", num: libres, icon: "✅", dot: UI.green },
+    { label: "En mesa ahora", num: floorTotal, fmt: money, icon: "💰", dot: UI.amber },
   ];
   const chips = [
     { id: "todas", label: "Todas", n: tables.length },
@@ -1926,9 +2021,16 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
         .mz-btn:hover { background: #F5F7F2 !important; }
       `}</style>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: -0.5 }}>Mesas</h2>
-          <div style={{ fontSize: 13, color: UI.muted, marginTop: 2 }}>{RESTAURANT_NAME}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <svg width="62" height="62" viewBox="0 0 60 60" style={{ flexShrink: 0 }}>
+            <circle cx="30" cy="30" r="25" fill="none" stroke={UI.soft} strokeWidth="7" />
+            <circle cx="30" cy="30" r="25" fill="none" stroke={occPct > 80 ? UI.red : occPct > 50 ? UI.amber : UI.green} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(occPct / 100) * 157.08} 157.08`} transform="rotate(-90 30 30)" style={{ transition: "stroke-dasharray 0.7s ease, stroke 0.4s ease" }} />
+            <text x="30" y="34.5" textAnchor="middle" fontSize="13" fontWeight="800" fill={UI.text}>{occPct}%</text>
+          </svg>
+          <div>
+            <h2 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: -0.5 }}>Mesas</h2>
+            <div style={{ fontSize: 13, color: UI.muted, marginTop: 2 }}>{RESTAURANT_NAME} · {ocupadas} de {tables.length} ocupadas</div>
+          </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="mz-btn" onClick={() => setManageMode((m) => !m)} style={{ ...ghostBtn, ...(manageMode ? { background: UI.greenTint, borderColor: UI.green, color: UI.greenDark } : {}) }}>
@@ -1942,11 +2044,15 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 16 }}>
         {stats.map((s) => (
-          <div key={s.label} style={{ background: "#fff", border: `1px solid ${UI.line}`, borderRadius: 16, padding: "12px 14px", boxShadow: UI.shadow }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 600, color: UI.muted }}>
-              <span style={{ width: 8, height: 8, borderRadius: "50%", background: s.dot }} /> {s.label}
+          <div key={s.label} style={{ position: "relative", overflow: "hidden", background: "#fff", border: `1px solid ${UI.line}`, borderRadius: 18, padding: "14px 16px", boxShadow: UI.shadow }}>
+            <div style={{ position: "absolute", right: -22, top: -22, width: 90, height: 90, borderRadius: "50%", background: s.dot, opacity: 0.09 }} />
+            <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 11 }}>
+              <span style={{ width: 38, height: 38, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, background: `linear-gradient(135deg, ${s.dot}22, ${s.dot}44)`, flexShrink: 0 }}>{s.icon}</span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, color: UI.muted }}>{s.label}</div>
+                <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.5, lineHeight: 1.15 }}><CountUp value={s.num} format={s.fmt} /></div>
+              </div>
             </div>
-            <div style={{ fontSize: 22, fontWeight: 800, marginTop: 4, letterSpacing: -0.3 }}>{s.value}</div>
           </div>
         ))}
       </div>
@@ -2007,10 +2113,12 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
                       onClick={() => (manageMode ? null : onOpen(t.id))}
                       style={{
                         display: "flex", flexDirection: "column", gap: 10, minHeight: 138, padding: 14, textAlign: "left", position: "relative", overflow: "hidden",
-                        background: "#fff", color: UI.text, fontFamily: "inherit", borderRadius: 18, cursor: manageMode ? "default" : "pointer",
+                        background: t.items.length > 0 ? `linear-gradient(160deg, #fff 52%, ${tone.bg})` : "#fff", color: UI.text, fontFamily: "inherit", borderRadius: 18, cursor: manageMode ? "default" : "pointer",
                         border: `1.5px solid ${tone.ring}`, boxShadow: UI.shadow,
                       }}
                     >
+                      <span style={{ position: "absolute", left: 0, right: 0, top: 0, height: 4, background: tone.dot, opacity: t.items.length > 0 ? 1 : 0.35 }} />
+                      <span style={{ position: "absolute", right: 10, bottom: -16, fontSize: 88, fontWeight: 900, lineHeight: 1, color: tone.dot, opacity: 0.07, pointerEvents: "none" }}>{t.id}</span>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: tone.bg, color: tone.fg, borderRadius: 999, padding: "4px 10px", fontSize: 11, fontWeight: 800 }}>
                           <span style={{ width: 7, height: 7, borderRadius: "50%", background: tone.dot }} /> {tone.label}
@@ -3575,6 +3683,11 @@ function GoalBar({ sales, salesGoal, onSetGoal }) {
   const todayTotal = sales.filter((s) => new Date(s.time).toDateString() === today).reduce((sum, s) => sum + s.total, 0);
   const pct = salesGoal > 0 ? Math.min(100, Math.round((todayTotal / salesGoal) * 100)) : 0;
   const reached = salesGoal > 0 && todayTotal >= salesGoal;
+  const prevReachedRef = useRef(reached);
+  useEffect(() => {
+    if (reached && !prevReachedRef.current) fireConfetti();
+    prevReachedRef.current = reached;
+  }, [reached]);
   if (!salesGoal || editing) {
     return (
       <div style={{ background: "#fff", border: "2px dashed #E8862E", borderRadius: 14, padding: 16, marginBottom: 18, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
