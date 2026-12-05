@@ -3864,13 +3864,20 @@ function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions
                   <span style={{ width: 34, height: 34, borderRadius: 10, background: `${typeAccent}22`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>{typeIcon}</span>
                   <span style={{ color: CREAM, fontWeight: 700, fontSize: 15.5, fontFamily: "'Fraunces', serif" }}>{o.label}</span>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
                   <button
                     onClick={() => { setCuentaOpen(key); setCuentaShown((st) => ({ ...st, [key]: true })); }}
                     title="Mostrar la cuenta al cliente (no imprime ni cobra)"
                     style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 800, cursor: "pointer", padding: "5px 12px", borderRadius: 20, border: `1.5px solid ${cuentaShown[key] ? GOLD : AMBER}`, background: cuentaShown[key] ? "rgba(18,161,0,0.12)" : "rgba(232,134,46,0.10)", color: cuentaShown[key] ? GOLD : AMBER }}
                   >
                     {cuentaShown[key] ? "✓ Cuenta mostrada" : "🧾 Ver cuenta"}
+                  </button>
+                  <button
+                    onClick={() => { printCuentaTicket(o, getDiscount(key), tipValue[key]); setCuentaShown((st) => ({ ...st, [key]: true })); }}
+                    title="Imprimir la cuenta para el cliente (no cobra ni cierra la mesa)"
+                    style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 800, cursor: "pointer", padding: "5px 12px", borderRadius: 20, border: `1.5px solid ${GOLD}`, background: "rgba(18,161,0,0.10)", color: GOLD }}
+                  >
+                    🖨️ Imprimir cuenta
                   </button>
                   <span style={{ color: GOLD, fontSize: 11, fontWeight: 700, letterSpacing: 0.5, background: "rgba(18,161,0,0.10)", padding: "4px 11px", borderRadius: 20 }}>{o.items.reduce((s, it) => s + it.qty, 0)} ítems</span>
                 </div>
@@ -4254,8 +4261,14 @@ function CuentaPreviewModal({ o, discount, tip, onClose }) {
             Cuenta para revisión del cliente — aún no es un recibo ni factura.
           </div>
         </div>
-        <div style={{ padding: 10, borderTop: `1px solid ${LINE}`, flexShrink: 0, background: "#FBF7EA" }}>
-          <button onClick={onClose} style={{ width: "100%", padding: 12, borderRadius: 10, border: "none", background: INK, color: "#fff", cursor: "pointer", fontWeight: 800, fontSize: 14 }}>Cerrar cuenta</button>
+        <div style={{ display: "flex", gap: 8, padding: 10, borderTop: `1px solid ${LINE}`, flexShrink: 0, background: "#FBF7EA" }}>
+          <button onClick={onClose} style={{ flex: 1, padding: 12, borderRadius: 10, border: `1px solid ${LINE}`, background: "#fff", cursor: "pointer", fontWeight: 800, fontSize: 14 }}>Cerrar</button>
+          <button
+            onClick={() => printCuentaTicket(o, discount, tip)}
+            style={{ flex: 1.4, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 12, borderRadius: 10, border: "none", background: `linear-gradient(135deg, #D1453A, ${ORANGE})`, color: "#fff", fontWeight: 800, fontSize: 14, cursor: "pointer" }}
+          >
+            <Printer size={16} /> Imprimir cuenta
+          </button>
         </div>
       </div>
     </div>
@@ -7451,6 +7464,7 @@ function thermalOpsForSale(sale, cols = THERMAL_COLS) {
   ctr("DE LO NUESTRO", { b: true, s: "2" });
   ctr("MASATEPE - MASAYA - NICARAGUA");
   add(sep);
+  ctr("RECIBO DE PAGO", { b: true });
   add(thermalAscii(fecha));
   if (sale.folio) add("Factura No. " + String(sale.folio).padStart(5, "0"), { b: true });
   if (sale.reprint) ctr("*** REIMPRESION ***", { b: true });
@@ -7475,7 +7489,7 @@ function thermalOpsForSale(sale, cols = THERMAL_COLS) {
   }
   if (sale.paidWith != null) {
     add(sep);
-    two("RECIBIDO", money(sale.paidWith), { b: true });
+    two("EFECTIVO RECIBIDO", money(sale.paidWith), { b: true });
     two("VUELTO", money(sale.changeGiven || 0), { b: true });
   }
   add(sep);
@@ -7671,6 +7685,52 @@ async function printThermalOps(ops, override, opts = {}) {
 }
 function printHtml58(html) { return printThermalOps(opsFromLines(htmlToThermalLines(html))); }
 function printThermalReceipt(sale) { return printThermalOps(thermalOpsForSale(sale)); }
+
+// Ticket de la CUENTA para el cliente (antes de pagar): sin folio, no es factura, no cobra ni cierra la mesa.
+function thermalOpsForAccount(o, discount, tip, cols = THERMAL_COLS) {
+  const O = [];
+  const sep = "-".repeat(cols);
+  const dbl = "=".repeat(cols);
+  const add = (t, x = {}) => O.push({ t, a: "l", b: false, s: 0, ...x });
+  const ctr = (t, x = {}) => wrapText(thermalAscii(t), x.s === "2" ? Math.floor(cols / 2) : cols).forEach((l) => add(l, { a: "c", ...x }));
+  const two = (a2, b2, x = {}) => twoCols(thermalAscii(a2), thermalAscii(b2), cols).forEach((l) => add(l, x));
+  const items = o.items || [];
+  const subtotal = orderTotal(items);
+  const dv = discount && discount.value > 0 ? discount : null;
+  const discountAmt = dv ? (dv.type === "percent" ? Math.round(subtotal * (dv.value / 100)) : Math.min(dv.value, subtotal)) : 0;
+  const tipAmt = Number(tip) || 0;
+  const total = Math.max(0, subtotal - discountAmt) + tipAmt;
+  const d = new Date();
+  const fecha = `${d.toLocaleDateString("es-NI")} ${d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`;
+  const tipo = o.kind === "delivery" ? (o.type === "pickup" ? "PARA LLEVAR" : "DELIVERY") : "";
+  ctr("EL SABOR", { b: true, s: "2" });
+  ctr("DE LO NUESTRO", { b: true, s: "2" });
+  ctr("MASATEPE - MASAYA - NICARAGUA");
+  add(sep);
+  ctr("CUENTA", { b: true, s: "2" });
+  ctr("PRE-CUENTA - NO ES FACTURA");
+  add(sep);
+  add(thermalAscii(fecha));
+  two(o.label || "", tipo, { b: true });
+  add(sep);
+  items.forEach((it) => {
+    two(`${it.qty}x ${it.name}`, money(it.price * it.qty));
+    if (it.notes) wrapText(thermalAscii("> " + it.notes), cols - 2).forEach((x) => add("  " + x));
+  });
+  if (discountAmt > 0 || tipAmt > 0) {
+    add(sep);
+    two("Subtotal", money(subtotal));
+  }
+  if (discountAmt > 0) two("Descuento" + (dv.type === "percent" ? " (" + dv.value + "%)" : ""), "-" + money(discountAmt));
+  if (tipAmt > 0) two("Propina", money(tipAmt));
+  add(dbl);
+  two("TOTAL A PAGAR", money(total), { b: true, s: "h" });
+  add(dbl);
+  ctr("Revise su cuenta antes de pagar");
+  ctr("GRACIAS POR SU PREFERENCIA", { b: true });
+  return O;
+}
+function printCuentaTicket(o, discount, tip) { return printThermalOps(thermalOpsForAccount(o, discount, tip)); }
 function PrinterSettingsModal({ onClose }) {
   const initial = getPrinterSettings();
   const [mode, setMode] = useState(initial.mode);
@@ -7738,6 +7798,12 @@ function PrinterSettingsModal({ onClose }) {
 function ReceiptModal({ sale, onClose }) {
   const date = new Date(sale.time);
   const [contact, setContact] = useState(sale.phone || "");
+  const [autoPrint, setAutoPrint] = useState(() => { try { return localStorage.getItem("pos_autoprint") === "1"; } catch (e) { return false; } });
+  useEffect(() => {
+    // Si el cajero lo activó, el recibo sale impreso apenas se cobra (no en reimpresiones)
+    if (autoPrint && !sale.reprint) { try { printThermalReceipt(sale); } catch (e) {} }
+    // eslint-disable-next-line
+  }, []);
   const receiptText = [
     RESTAURANT_NAME,
     date.toLocaleString("es-NI"),
@@ -7792,6 +7858,18 @@ function ReceiptModal({ sale, onClose }) {
               {thermalLinesForSale(sale).join("\n")}
             </pre>
           </div>
+          {sale.paidWith != null && (
+            <div style={{ display: "flex", gap: 8, padding: "0 12px 8px" }}>
+              <div style={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 10, background: "#fff", border: `1px solid ${LINE}` }}>
+                <div style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: 1, color: MUTED }}>RECIBIDO</div>
+                <div style={{ fontWeight: 800, fontSize: 16, color: INK }}>{money(sale.paidWith)}</div>
+              </div>
+              <div style={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 10, background: "linear-gradient(135deg, #34D399, #059669)", color: "#fff" }}>
+                <div style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: 1, opacity: 0.9 }}>VUELTO</div>
+                <div style={{ fontWeight: 800, fontSize: 16 }}>{money(sale.changeGiven || 0)}</div>
+              </div>
+            </div>
+          )}
           <div style={{ padding: "4px 12px 10px" }}>
             <input
               placeholder="WhatsApp o correo (opcional)"
@@ -7807,6 +7885,14 @@ function ReceiptModal({ sale, onClose }) {
                 Correo
               </button>
             </div>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, color: MUTED, marginTop: 8, cursor: "pointer", fontWeight: 700 }}>
+              <input
+                type="checkbox"
+                checked={autoPrint}
+                onChange={(e) => { setAutoPrint(e.target.checked); try { localStorage.setItem("pos_autoprint", e.target.checked ? "1" : "0"); } catch (err) {} }}
+              />
+              Imprimir el recibo automáticamente al cobrar
+            </label>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, padding: 10, borderTop: `1px solid ${LINE}`, flexShrink: 0, background: "#FBF7EA" }}>
