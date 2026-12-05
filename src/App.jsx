@@ -208,6 +208,130 @@ function initialState() {
 function todayStr() {
   return new Date().toDateString();
 }
+// Cascarón premium: menú lateral verde oscuro + barra superior de vidrio (en celular el menú es un cajón que se abre con ☰)
+function ShellChrome({ nav, view, onNav, badgeCount, connError, connStatus, lastSync, audioReady, onSound, notifPermission, onNotif, adminUnlocked, onBackup, onPrinter, branchName, showBranch, salesLog }) {
+  const [open, setOpen] = useState(false);
+  const GROUPS = [
+    { label: "Operación", ids: ["mesas", "cocina", "caja", "delivery", "encargos"] },
+    { label: "Negocio", ids: ["promos", "clientes", "empleados", "inventario"] },
+    { label: "Análisis", ids: ["reportes", "global", "historial", "menutv"] },
+  ];
+  const byId = {};
+  nav.forEach((n) => { byId[n.id] = n; });
+  const used = new Set();
+  const groups = GROUPS.map((g) => ({ label: g.label, items: g.ids.filter((id) => byId[id]).map((id) => { used.add(id); return byId[id]; }) })).filter((g) => g.items.length > 0);
+  const rest = nav.filter((n) => !used.has(n.id));
+  if (rest.length) groups.push({ label: "Más", items: rest });
+  const go = (id) => { onNav(id); setOpen(false); };
+  const dateLabel = new Date().toLocaleDateString("es-NI", { weekday: "long", day: "numeric", month: "long" });
+  return (
+    <>
+      <style>{`
+        .shell-outer { padding-left: 272px; }
+        .shell-side { position: fixed; top: 0; left: 0; bottom: 0; width: 272px; z-index: 30; display: flex; flex-direction: column; color: #fff; overflow: hidden;
+          background: radial-gradient(420px 280px at 0% 0%, rgba(80,220,120,0.24), transparent 70%), radial-gradient(360px 280px at 100% 100%, rgba(232,134,46,0.18), transparent 70%), linear-gradient(185deg, #0E4A24 0%, #0A3A1C 55%, #062A13 100%);
+          box-shadow: 10px 0 40px rgba(6,38,15,0.28); }
+        .shell-side::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.5;
+          background-image: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px); background-size: 34px 34px; }
+        .shell-side > * { position: relative; }
+        .shell-brand { display: flex; align-items: center; gap: 12px; padding: 22px 18px 16px; }
+        .shell-logo { width: 46px; height: 46px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 25px; flex-shrink: 0;
+          background: linear-gradient(135deg, #3CD66B, #12A100); box-shadow: 0 8px 22px rgba(60,214,107,0.45), inset 0 1px 0 rgba(255,255,255,0.4); }
+        .shell-brand-name { font-family: 'Fraunces', serif; font-weight: 600; font-size: 16px; line-height: 1.15; color: #FFF8E7; }
+        .shell-brand-sub { font-size: 9.5px; letter-spacing: 4px; font-weight: 800; color: #F2C14E; margin-top: 4px; }
+        .shell-nav { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 14px 10px; }
+        .shell-group { font-size: 10.5px; letter-spacing: 1.6px; text-transform: uppercase; color: rgba(255,255,255,0.4); font-weight: 800; padding: 14px 12px 6px; }
+        .shell-item { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 10px; margin-bottom: 3px; border-radius: 14px; border: none; background: transparent; color: rgba(255,255,255,0.78); font-weight: 700; font-size: 13.5px; cursor: pointer; text-align: left; font-family: inherit; transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease; }
+        .shell-item:hover { background: rgba(255,255,255,0.08); color: #fff; transform: translateX(3px); }
+        .shell-item-ico { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.07); flex-shrink: 0; transition: background 0.18s ease, box-shadow 0.18s ease; }
+        .shell-item.active { background: linear-gradient(90deg, rgba(60,214,107,0.32), rgba(60,214,107,0.06)); color: #fff; box-shadow: inset 0 0 0 1px rgba(120,255,160,0.22), 0 6px 18px rgba(0,0,0,0.18); }
+        .shell-item.active .shell-item-ico { background: linear-gradient(135deg, #5BFF8A, #12A100); color: #04230f; box-shadow: 0 4px 14px rgba(60,214,107,0.55); }
+        .shell-item.active::before { content: ""; position: absolute; left: -14px; top: 9px; bottom: 9px; width: 4px; border-radius: 0 6px 6px 0; background: #7CFFA3; box-shadow: 0 0 14px #7CFFA3; }
+        .shell-item-badge { margin-left: auto; min-width: 20px; text-align: center; padding: 1px 7px; border-radius: 20px; background: linear-gradient(135deg, #FF7A45, #D1453A); color: #fff; font-size: 11px; font-weight: 800; line-height: 17px; box-shadow: 0 3px 10px rgba(209,69,58,0.5); animation: shellBadgePop 0.35s ease; }
+        .shell-foot { padding: 12px 14px 16px; border-top: 1px solid rgba(255,255,255,0.08); }
+        .shell-status { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.09); margin-bottom: 10px; }
+        .shell-status.bad { background: rgba(209,69,58,0.22); border-color: rgba(255,120,100,0.35); }
+        .shell-dot { width: 9px; height: 9px; border-radius: 50%; background: #5BFF8A; box-shadow: 0 0 10px #5BFF8A; animation: shellPulse 1.8s ease-in-out infinite; flex-shrink: 0; }
+        .shell-status.bad .shell-dot { background: #FF6B5A; box-shadow: 0 0 10px #FF6B5A; }
+        .shell-status-t { font-weight: 800; font-size: 12.5px; }
+        .shell-status-s { font-size: 10.5px; color: rgba(255,255,255,0.6); margin-top: 1px; }
+        .shell-tools { display: flex; gap: 8px; }
+        .shell-tool { height: 36px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.13); background: rgba(255,255,255,0.07); color: #fff; font-weight: 700; font-size: 12.5px; cursor: pointer; font-family: inherit; }
+        .shell-tool.wide { flex: 1; }
+        .shell-topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px 28px; background: rgba(247,242,230,0.78); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(18,161,0,0.12); }
+        .shell-burger { display: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid rgba(18,161,0,0.25); background: #fff; font-size: 18px; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
+        .shell-scrim { display: none; }
+        @keyframes shellPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
+        @media (max-width: 960px) {
+          .shell-outer { padding-left: 0; }
+          .shell-side { z-index: 90; width: min(84vw, 300px); transform: translateX(-104%); transition: transform 0.28s cubic-bezier(.22,1,.36,1); }
+          .shell-side.open { transform: none; }
+          .shell-scrim { display: block; position: fixed; inset: 0; z-index: 85; background: rgba(6,38,15,0.5); backdrop-filter: blur(2px); }
+          .shell-burger { display: flex; }
+          .shell-topbar { padding: 10px 14px; }
+        }
+        @media print { .shell-side, .shell-topbar, .shell-scrim { display: none !important; } .shell-outer { padding-left: 0 !important; } }
+      `}</style>
+      {open && <div className="shell-scrim" onClick={() => setOpen(false)} />}
+      <aside className={"shell-side" + (open ? " open" : "")}>
+        <div className="shell-brand">
+          <div className="shell-logo">🍔</div>
+          <div>
+            <div className="shell-brand-name">El Sabor de lo Nuestro</div>
+            <div className="shell-brand-sub">MASATEPE</div>
+          </div>
+        </div>
+        <nav className="shell-nav">
+          {groups.map((g) => (
+            <div key={g.label}>
+              <div className="shell-group">{g.label}</div>
+              {g.items.map((n) => {
+                const Icon = n.icon;
+                const cnt = badgeCount(n.id);
+                return (
+                  <button key={n.id} className={"shell-item" + (view === n.id ? " active" : "")} onClick={() => go(n.id)}>
+                    <span className="shell-item-ico"><Icon size={18} /></span>
+                    <span>{n.label}</span>
+                    {cnt > 0 && <span key={cnt} className="shell-item-badge">{cnt}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+        <div className="shell-foot">
+          <div className={"shell-status" + (connError ? " bad" : "")}>
+            <span className="shell-dot" />
+            <div style={{ minWidth: 0 }}>
+              <div className="shell-status-t">{connError ? "Sin conexión" : "En línea"}</div>
+              <div className="shell-status-s">
+                {connError ? String(connError).slice(0, 38) : lastSync ? `sync ${lastSync.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}` : connStatus}
+              </div>
+            </div>
+          </div>
+          <div className="shell-tools">
+            <button className="shell-tool wide" onClick={onSound} title="Activar o probar el sonido">{audioReady ? "🔊" : "🔇"} Sonido</button>
+            {notifPermission !== "unsupported" && notifPermission !== "granted" && (
+              <button className="shell-tool" onClick={onNotif} title="Activar notificaciones del sistema">🔔</button>
+            )}
+            {adminUnlocked && <button className="shell-tool" onClick={onBackup} title="Descargar respaldo de los datos">💾</button>}
+            {adminUnlocked && <button className="shell-tool" onClick={onPrinter} title="Configurar la impresora">🖨️</button>}
+          </div>
+        </div>
+      </aside>
+      <header className="shell-topbar">
+        <button className="shell-burger" onClick={() => setOpen(true)} title="Abrir menú">☰</button>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 800, color: "#000", textTransform: "capitalize" }}>{dateLabel}</div>
+          {showBranch && <div style={{ fontSize: 10.5, fontWeight: 700, color: "#12A100" }}>📍 {branchName}</div>}
+        </div>
+        <div style={{ marginLeft: "auto" }}>
+          <TodayChip salesLog={salesLog} />
+        </div>
+      </header>
+    </>
+  );
+}
 // Pantalla de carga con la marca del restaurante
 function SplashScreen() {
   return (
@@ -1129,10 +1253,18 @@ function AppInner() {
   };
   const SHELL_LINE = "rgba(18,161,0,0.14)";
   const currentBranchName = (branches.find((b) => b.id === branchId) || {}).name || RESTAURANT_NAME;
+  const handleSoundClick = () => {
+    if (!audioCtxRef.current) {
+      try { audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)(); setAudioReady(true); } catch (e) {}
+    } else if (audioCtxRef.current.state === "suspended") {
+      audioCtxRef.current.resume();
+    }
+    playReadyBeep();
+  };
   return (
-    <div style={{
+    <div className={!kiosk && view !== "menutv" ? "shell-outer" : ""} style={{
       fontFamily: "'Plus Jakarta Sans', Arial, sans-serif",
-      background: view === "menutv" ? "#FFF8ED" : `linear-gradient(160deg, ${SHELL_INK} 0%, #1a130d 55%, ${SHELL_INK} 100%)`,
+      background: view === "menutv" ? "#FFF8ED" : "linear-gradient(160deg, #F7F2E6 0%, #EEF4E8 50%, #F7F2E6 100%)",
       color: view === "menutv" ? "#000000" : SHELL_CREAM,
       ...(view === "menutv" ? { position: "fixed", inset: 0, overflow: "hidden", display: "flex", flexDirection: "column" } : { minHeight: "100vh" }),
     }}>
@@ -1207,123 +1339,27 @@ function AppInner() {
         {audioReady ? "🔊" : "🔇"}
       </button>
       {!kiosk && view !== "menutv" && (
-        <>
-          <div style={{
-            background: connError ? "rgba(193,39,45,0.15)" : "rgba(46,125,50,0.12)",
-            borderBottom: `1px solid ${connError ? "rgba(193,39,45,0.3)" : "rgba(46,125,50,0.2)"}`,
-            color: connError ? "#C0392B" : "#2E7D32", fontSize: 11, fontWeight: 700,
-            padding: "5px 14px", textAlign: "center", flexShrink: 0, letterSpacing: 0.3,
-          }}>
-            {connError ? `⚠️ ${connStatus}: ${connError}` : `✅ ${connStatus}${lastSync ? " · última sync " + lastSync.toLocaleTimeString("es-NI") : ""}`}
-          </div>
-          <div style={{
-            background: `linear-gradient(160deg, ${SHELL_INK}, ${SHELL_CARD})`, borderBottom: `1px solid ${SHELL_LINE}`,
-            padding: "16px 22px 12px", flexShrink: 0, position: "relative", overflow: "hidden",
-          }}>
-            <div style={{ position: "absolute", top: -50, right: -40, width: 160, height: 160, borderRadius: "50%", background: "radial-gradient(circle, rgba(18,161,0,0.09), transparent 70%)", pointerEvents: "none" }} />
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 14, position: "relative" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span style={{ fontSize: 26 }}>🍔🍗</span>
-                <div>
-                  <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 18, color: SHELL_CREAM, letterSpacing: 0.2, lineHeight: 1.1 }}>
-                    {RESTAURANT_NAME}
-                  </div>
-                  {branches.length > 1 && (
-                    <div style={{ fontSize: 10.5, color: SHELL_GOLD, fontWeight: 700, marginTop: 2 }}>📍 {currentBranchName}</div>
-                  )}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <TodayChip salesLog={salesLog} />
-                {notifPermission !== "unsupported" && notifPermission !== "granted" && (
-                  <button
-                    onClick={requestNotifPermission}
-                    title="Activar notificaciones del sistema para pedidos nuevos y listos"
-                    className="shell-nav-btn"
-                    style={{
-                      display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_GOLD}`,
-                      cursor: "pointer", fontWeight: 700, fontSize: 12, background: "rgba(18,161,0,0.1)", color: SHELL_GOLD,
-                    }}
-                  >
-                    🔔 Activar notificaciones
-                  </button>
-                )}
-                {notifPermission === "granted" && (
-                  <span title="Las notificaciones del sistema están activas" style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`, fontWeight: 700, fontSize: 12, color: "#2E7D32" }}>
-                    🔔 Notificaciones activas
-                  </span>
-                )}
-                {adminUnlocked && (
-                  <button
-                    onClick={downloadBackup}
-                    title="Descargar una copia de todos los datos de esta sucursal"
-                    className="shell-nav-btn"
-                    style={{
-                      display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`,
-                      cursor: "pointer", fontWeight: 700, fontSize: 12, background: "transparent", color: SHELL_MUTED,
-                    }}
-                  >
-                    💾 Respaldo
-                  </button>
-                )}
-                {adminUnlocked && (
-                  <button
-                    onClick={() => setPrinterModalOpen(true)}
-                    title="Configurar la impresora de recibos"
-                    className="shell-nav-btn"
-                    style={{
-                      display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`,
-                      cursor: "pointer", fontWeight: 700, fontSize: 12, background: "transparent", color: SHELL_MUTED,
-                    }}
-                  >
-                    🖨️ Impresora
-                  </button>
-                )}
-                <button
-                  onClick={() => { playReadyBeep(); }}
-                  title="Probar sonido"
-                  className="shell-nav-btn"
-                  style={{
-                    display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`,
-                    cursor: "pointer", fontWeight: 700, fontSize: 12, background: "rgba(18,161,0,0.04)", color: audioReady ? "#2E7D32" : SHELL_MUTED,
-                  }}
-                >
-                  {audioReady ? "🔊" : "🔇"} Probar sonido
-                </button>
-              </div>
-            </div>
-            <div className="shell-nav-scroll" style={{ display: "flex", gap: 7, overflowX: "auto", paddingBottom: 4, position: "relative" }}>
-              {nav.map((n) => {
-                const Icon = n.icon;
-                const active = view === n.id;
-                return (
-                  <button
-                    key={n.id}
-                    className="shell-nav-btn"
-                    onClick={() => setView(n.id)}
-                    style={{
-                      display: "flex", alignItems: "center", gap: 6, padding: "9px 15px", borderRadius: 10, cursor: "pointer",
-                      fontWeight: 700, fontSize: 12.5, flexShrink: 0,
-                      border: active ? `1px solid ${SHELL_GOLD}` : `1px solid ${SHELL_LINE}`,
-                      background: active ? `linear-gradient(135deg, ${SHELL_EMBER}, ${SHELL_AMBER})` : "rgba(18,161,0,0.03)",
-                      color: active ? "#fff" : SHELL_MUTED,
-                      boxShadow: active ? "0 6px 16px rgba(193,39,45,0.3)" : "none",
-                    }}
-                  >
-                    <Icon size={15} /> {n.label}
-                    {navBadgeCount(n.id) > 0 && (
-                      <span key={navBadgeCount(n.id)} className="shell-badge" style={{ background: active ? "rgba(255,255,255,0.3)" : SHELL_EMBER, color: "#fff", borderRadius: 20, padding: "1px 7px", fontSize: 10.5, fontWeight: 800, lineHeight: "16px" }}>
-                        {navBadgeCount(n.id)}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </>
+        <ShellChrome
+          nav={nav}
+          view={view}
+          onNav={setView}
+          badgeCount={navBadgeCount}
+          connError={connError}
+          connStatus={connStatus}
+          lastSync={lastSync}
+          audioReady={audioReady}
+          onSound={handleSoundClick}
+          notifPermission={notifPermission}
+          onNotif={requestNotifPermission}
+          adminUnlocked={adminUnlocked}
+          onBackup={downloadBackup}
+          onPrinter={() => setPrinterModalOpen(true)}
+          branchName={currentBranchName}
+          showBranch={branches.length > 1}
+          salesLog={salesLog}
+        />
       )}
-      <div key={view} className="shell-view" style={view === "menutv" ? { padding: 0, flex: 1, minHeight: 0, width: "100%", boxSizing: "border-box", overflow: "hidden" } : { padding: 20, maxWidth: 1100, margin: "0 auto", color: "#000000" }}>
+      <div key={view} className="shell-view" style={view === "menutv" ? { padding: 0, flex: 1, minHeight: 0, width: "100%", boxSizing: "border-box", overflow: "hidden" } : { padding: "24px 28px 70px", maxWidth: 1280, margin: "0 auto", color: "#000000" }}>
         {view === "mesas" && (
           <MesasView
             tables={tables}
