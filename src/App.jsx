@@ -599,6 +599,13 @@ function AppInner() {
   const [notifPermission, setNotifPermission] = useState(() => (typeof Notification !== "undefined" ? Notification.permission : "unsupported"));
   const skipNextPoll = useRef(false);
   const chargeGuardRef = useRef({}); // evita cobrar dos veces la misma cuenta por un doble toque
+  useEffect(() => {
+    // Mantiene lista la impresora directa (QZ) para que imprimir sea inmediato
+    warmUpPrinter();
+    const iv = setInterval(warmUpPrinter, 60000);
+    window.addEventListener("focus", warmUpPrinter);
+    return () => { clearInterval(iv); window.removeEventListener("focus", warmUpPrinter); };
+  }, []);
   const lastUpdatedRef = useRef(null); // updated_at (ms) de la última versión que este dispositivo ya tiene
   const initRef = useRef(false);
   const audioCtxRef = useRef(null);
@@ -7791,7 +7798,7 @@ function printThermalLinesBrowser(lines) {
   setTimeout(() => {
     try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) {}
     setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 60000);
-  }, 300);
+  }, 120);
 }
 // --- Impresión directa ESC/POS: letras grandes, negrita, centrado ---
 function escposFromOps(ops, withCutter) {
@@ -7816,6 +7823,11 @@ function bytesToBase64(bytes) {
   return btoa(bin);
 }
 let qzLoadPromise = null;
+let qzConfigCache = {}; // impresora -> configuración ya resuelta (no se vuelve a buscar en cada impresión)
+let qzDownUntil = 0;    // si QZ falló hace poco, se imprime directo con el navegador sin volver a esperar
+function withTimeout(promise, ms, msg) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(msg)), ms))]);
+}
 function loadQZ() {
   if (typeof window !== "undefined" && window.qz) return Promise.resolve(window.qz);
   if (!qzLoadPromise) {
@@ -7829,13 +7841,44 @@ function loadQZ() {
   }
   return qzLoadPromise;
 }
-async function printViaQZ(bytes, printerName) {
-  const qz = await loadQZ();
-  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 1, delay: 1 });
-  let printer = await qz.printers.find(printerName);
+async function qzConnect(qz) {
+  if (qz.websocket.isActive()) return;
+  await withTimeout(qz.websocket.connect({ retries: 0, delay: 0 }), 3500, "QZ Tray no responde");
+}
+async function qzResolveConfig(qz, printerName) {
+  if (qzConfigCache[printerName]) return qzConfigCache[printerName];
+  let printer = await withTimeout(qz.printers.find(printerName), 4000, "no se encontró la impresora");
   if (Array.isArray(printer)) printer = printer[0];
   const cfg = qz.configs.create(printer);
-  await qz.print(cfg, [{ type: "raw", format: "command", flavor: "base64", data: bytesToBase64(bytes) }]);
+  qzConfigCache[printerName] = cfg;
+  return cfg;
+}
+async function printViaQZ(bytes, printerName) {
+  const qz = await withTimeout(loadQZ(), 4000, "no se pudo cargar QZ Tray, revisa el internet");
+  await qzConnect(qz);
+  const cfg = await qzResolveConfig(qz, printerName);
+  await withTimeout(qz.print(cfg, [{ type: "raw", format: "command", flavor: "base64", data: bytesToBase64(bytes) }]), 8000, "la impresora tardó demasiado");
+}
+// Precalienta QZ al abrir el sistema (y lo mantiene vivo) para que la impresión sea instantánea
+async function warmUpPrinter() {
+  const cfg = getPrinterSettings();
+  if (cfg.mode !== "qz") return;
+  try {
+    const qz = await loadQZ();
+    await qzConnect(qz);
+    await qzResolveConfig(qz, cfg.printer);
+    qzDownUntil = 0;
+  } catch (e) {}
+}
+// Aviso corto que NO bloquea la pantalla (reemplaza al mensaje con botón Aceptar)
+function showPrintNotice(msg) {
+  try {
+    const el = document.createElement("div");
+    el.textContent = msg;
+    el.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:300;max-width:90vw;background:#14210F;color:#fff;padding:12px 18px;border-radius:14px;font:700 13px 'Plus Jakarta Sans',Arial,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,0.35);text-align:center";
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 5000);
+  } catch (e) {}
 }
 function getPrinterSettings() {
   let s = {};
@@ -7845,18 +7888,21 @@ function getPrinterSettings() {
 function savePrinterSettings(s) {
   try { localStorage.setItem("pos_printer_settings", JSON.stringify(s)); } catch (e) {}
 }
-// Punto único de impresión: directo por QZ si está activado; si falla, cae al navegador.
+// Punto único de impresión: directo por QZ si está activado; si falla, cae al navegador (sin ventanas que bloqueen).
 async function printThermalOps(ops, override, opts = {}) {
   if (typeof window !== "undefined" && window.__thermalCapture) { window.__thermalCapture(ops); return { ok: true, via: "test" }; }
   const cfg = override || getPrinterSettings();
-  if (cfg.mode === "qz") {
+  if (cfg.mode === "qz" && (opts.silent || Date.now() >= qzDownUntil)) {
     try {
       await printViaQZ(escposFromOps(ops, cfg.cut), cfg.printer);
+      qzDownUntil = 0;
       return { ok: true, via: "qz" };
     } catch (e) {
+      qzDownUntil = Date.now() + 45000; // no volver a esperar a QZ por un rato
+      qzConfigCache = {};
       const reason = (e && (e.message || String(e))) || "error desconocido";
       if (opts.silent) return { ok: false, via: "qz", error: reason };
-      window.alert("No se pudo imprimir directo (" + reason + "). Se imprime con el navegador.\n\nRevisa que QZ Tray esté abierto (ícono junto al reloj).");
+      showPrintNotice("Impresión directa no disponible (" + reason + "). Se imprimió con el navegador. Revisa que QZ Tray esté abierto.");
     }
   }
   printThermalLinesBrowser(linesFromOps(ops));
