@@ -97,9 +97,6 @@ const WING_SAUCES = [
 function money(n) {
   return "C$" + (n || 0).toLocaleString("es-NI", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
-function nextFolio(log) {
-  return (log || []).reduce((m, x) => Math.max(m, Number(x.folio) || 0), 0) + 1;
-}
 function orderTotal(items) {
   return items.reduce((sum, it) => sum + it.price * it.qty, 0);
 }
@@ -211,308 +208,7 @@ function initialState() {
 function todayStr() {
   return new Date().toDateString();
 }
-// Cascarón premium: menú lateral verde oscuro + barra superior de vidrio (en celular el menú es un cajón que se abre con ☰)
-function ShellChrome({ nav, view, onNav, badgeCount, connError, connStatus, lastSync, audioReady, onSound, notifPermission, onNotif, adminUnlocked, onBackup, onPrinter, branchName, showBranch, salesLog }) {
-  const [open, setOpen] = useState(false);
-  const [palette, setPalette] = useState(false);
-  const [q, setQ] = useState("");
-  const [sel, setSel] = useState(0);
-  useEffect(() => {
-    const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); setQ(""); setSel(0); }
-      else if (e.key === "Escape") setPalette(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  const norm = (t) => String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const palResults = nav.filter((n) => norm(n.label).includes(norm(q)));
-  const GROUPS = [
-    { label: "Operación", ids: ["mesas", "cocina", "caja", "delivery", "encargos"] },
-    { label: "Negocio", ids: ["promos", "clientes", "empleados", "inventario"] },
-    { label: "Análisis", ids: ["reportes", "global", "historial", "menutv"] },
-  ];
-  const byId = {};
-  nav.forEach((n) => { byId[n.id] = n; });
-  const used = new Set();
-  const groups = GROUPS.map((g) => ({ label: g.label, items: g.ids.filter((id) => byId[id]).map((id) => { used.add(id); return byId[id]; }) })).filter((g) => g.items.length > 0);
-  const rest = nav.filter((n) => !used.has(n.id));
-  if (rest.length) groups.push({ label: "Más", items: rest });
-  const go = (id) => { onNav(id); setOpen(false); };
-  const dateLabel = new Date().toLocaleDateString("es-NI", { weekday: "long", day: "numeric", month: "long" });
-  return (
-    <>
-      <style>{`
-        .shell-outer { padding-left: 272px; }
-        .shell-side { position: fixed; top: 0; left: 0; bottom: 0; width: 272px; z-index: 30; display: flex; flex-direction: column; color: #fff; overflow: hidden;
-          background: radial-gradient(420px 280px at 0% 0%, rgba(80,220,120,0.24), transparent 70%), radial-gradient(360px 280px at 100% 100%, rgba(232,134,46,0.18), transparent 70%), linear-gradient(185deg, #0E4A24 0%, #0A3A1C 55%, #062A13 100%);
-          box-shadow: 10px 0 40px rgba(6,38,15,0.28); }
-        .shell-side::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.5;
-          background-image: linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px); background-size: 34px 34px; }
-        .shell-side > * { position: relative; }
-        .shell-brand { display: flex; align-items: center; gap: 12px; padding: 22px 18px 16px; }
-        .shell-logo { width: 46px; height: 46px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 25px; flex-shrink: 0;
-          background: linear-gradient(135deg, #3CD66B, #12A100); box-shadow: 0 8px 22px rgba(60,214,107,0.45), inset 0 1px 0 rgba(255,255,255,0.4); }
-        .shell-brand-name { font-family: 'Fraunces', serif; font-weight: 600; font-size: 16px; line-height: 1.15; color: #FFF8E7; }
-        .shell-brand-sub { font-size: 9.5px; letter-spacing: 4px; font-weight: 800; color: #F2C14E; margin-top: 4px; }
-        .shell-nav { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 14px 10px; }
-        .shell-group { font-size: 10.5px; letter-spacing: 1.6px; text-transform: uppercase; color: rgba(255,255,255,0.4); font-weight: 800; padding: 14px 12px 6px; }
-        .shell-item { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 10px; margin-bottom: 3px; border-radius: 14px; border: none; background: transparent; color: rgba(255,255,255,0.78); font-weight: 700; font-size: 13.5px; cursor: pointer; text-align: left; font-family: inherit; transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease; }
-        .shell-item:hover { background: rgba(255,255,255,0.08); color: #fff; transform: translateX(3px); }
-        .shell-item-ico { width: 34px; height: 34px; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.07); flex-shrink: 0; transition: background 0.18s ease, box-shadow 0.18s ease; }
-        .shell-item.active { background: linear-gradient(90deg, rgba(60,214,107,0.32), rgba(60,214,107,0.06)); color: #fff; box-shadow: inset 0 0 0 1px rgba(120,255,160,0.22), 0 6px 18px rgba(0,0,0,0.18); }
-        .shell-item.active .shell-item-ico { background: linear-gradient(135deg, #5BFF8A, #12A100); color: #04230f; box-shadow: 0 4px 14px rgba(60,214,107,0.55); }
-        .shell-item.active::before { content: ""; position: absolute; left: -14px; top: 9px; bottom: 9px; width: 4px; border-radius: 0 6px 6px 0; background: #7CFFA3; box-shadow: 0 0 14px #7CFFA3; }
-        .shell-item-badge { margin-left: auto; min-width: 20px; text-align: center; padding: 1px 7px; border-radius: 20px; background: linear-gradient(135deg, #FF7A45, #D1453A); color: #fff; font-size: 11px; font-weight: 800; line-height: 17px; box-shadow: 0 3px 10px rgba(209,69,58,0.5); animation: shellBadgePop 0.35s ease; }
-        .shell-foot { padding: 12px 14px 16px; border-top: 1px solid rgba(255,255,255,0.08); }
-        .shell-status { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.09); margin-bottom: 10px; }
-        .shell-status.bad { background: rgba(209,69,58,0.22); border-color: rgba(255,120,100,0.35); }
-        .shell-dot { width: 9px; height: 9px; border-radius: 50%; background: #5BFF8A; box-shadow: 0 0 10px #5BFF8A; animation: shellPulse 1.8s ease-in-out infinite; flex-shrink: 0; }
-        .shell-status.bad .shell-dot { background: #FF6B5A; box-shadow: 0 0 10px #FF6B5A; }
-        .shell-status-t { font-weight: 800; font-size: 12.5px; }
-        .shell-status-s { font-size: 10.5px; color: rgba(255,255,255,0.6); margin-top: 1px; }
-        .shell-tools { display: flex; gap: 8px; }
-        .shell-tool { height: 36px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.13); background: rgba(255,255,255,0.07); color: #fff; font-weight: 700; font-size: 12.5px; cursor: pointer; font-family: inherit; }
-        .shell-tool.wide { flex: 1; }
-        .shell-topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 12px 28px; background: rgba(247,242,230,0.78); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid rgba(18,161,0,0.12); }
-        .shell-burger { display: none; width: 40px; height: 40px; border-radius: 12px; border: 1px solid rgba(18,161,0,0.25); background: #fff; font-size: 18px; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; }
-        .shell-scrim { display: none; }
-        .shell-search { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(18,161,0,0.22); background: #fff; font-weight: 700; font-size: 12.5px; color: #14210F; cursor: pointer; font-family: inherit; }
-        .shell-search kbd { font-family: inherit; font-size: 10.5px; font-weight: 800; color: #5C7A3D; background: rgba(18,161,0,0.08); border-radius: 6px; padding: 2px 6px; }
-        .shell-pal-bg { position: fixed; inset: 0; z-index: 120; background: rgba(6,38,15,0.45); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); display: flex; justify-content: center; align-items: flex-start; padding: 12vh 14px 0; }
-        .shell-pal { width: 100%; max-width: 480px; background: #FBF7EA; border-radius: 20px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,0.4); border: 1px solid rgba(18,161,0,0.2); animation: shellViewIn 0.18s ease; }
-        .shell-pal input { width: 100%; box-sizing: border-box; border: none; border-bottom: 1px solid rgba(18,161,0,0.15); padding: 16px 18px; font-size: 15px; font-weight: 700; background: transparent; font-family: inherit; box-shadow: none; }
-        .shell-pal-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 18px; border: none; background: transparent; font-weight: 700; font-size: 14px; cursor: pointer; text-align: left; font-family: inherit; color: #14210F; }
-        .shell-pal-item.sel { background: rgba(18,161,0,0.12); }
-        @keyframes shellPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
-        @media (max-width: 960px) {
-          .shell-outer { padding-left: 0; }
-          .shell-side { z-index: 90; width: min(84vw, 300px); transform: translateX(-104%); transition: transform 0.28s cubic-bezier(.22,1,.36,1); }
-          .shell-side.open { transform: none; }
-          .shell-scrim { display: block; position: fixed; inset: 0; z-index: 85; background: rgba(6,38,15,0.5); backdrop-filter: blur(2px); }
-          .shell-burger { display: flex; }
-          .shell-search span, .shell-search kbd { display: none; }
-          .shell-topbar { padding: 10px 14px; }
-        }
-        @media print { .shell-side, .shell-topbar, .shell-scrim { display: none !important; } .shell-outer { padding-left: 0 !important; } }
-      `}</style>
-      {open && <div className="shell-scrim" onClick={() => setOpen(false)} />}
-      <aside className={"shell-side" + (open ? " open" : "")}>
-        <div className="shell-brand">
-          <div className="shell-logo">🍔</div>
-          <div>
-            <div className="shell-brand-name">El Sabor de lo Nuestro</div>
-            <div className="shell-brand-sub">MASATEPE</div>
-          </div>
-        </div>
-        <nav className="shell-nav">
-          {groups.map((g) => (
-            <div key={g.label}>
-              <div className="shell-group">{g.label}</div>
-              {g.items.map((n) => {
-                const Icon = n.icon;
-                const cnt = badgeCount(n.id);
-                return (
-                  <button key={n.id} className={"shell-item" + (view === n.id ? " active" : "")} onClick={() => go(n.id)}>
-                    <span className="shell-item-ico"><Icon size={18} /></span>
-                    <span>{n.label}</span>
-                    {cnt > 0 && <span key={cnt} className="shell-item-badge">{cnt}</span>}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-        <div className="shell-foot">
-          <div className={"shell-status" + (connError ? " bad" : "")}>
-            <span className="shell-dot" />
-            <div style={{ minWidth: 0 }}>
-              <div className="shell-status-t">{connError ? "Sin conexión" : "En línea"}</div>
-              <div className="shell-status-s">
-                {connError ? String(connError).slice(0, 38) : lastSync ? `sync ${lastSync.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}` : connStatus}
-              </div>
-            </div>
-          </div>
-          <div className="shell-tools">
-            <button className="shell-tool wide" onClick={onSound} title="Activar o probar el sonido">{audioReady ? "🔊" : "🔇"} Sonido</button>
-            {notifPermission !== "unsupported" && notifPermission !== "granted" && (
-              <button className="shell-tool" onClick={onNotif} title="Activar notificaciones del sistema">🔔</button>
-            )}
-            {adminUnlocked && <button className="shell-tool" onClick={onBackup} title="Descargar respaldo de los datos">💾</button>}
-            {adminUnlocked && <button className="shell-tool" onClick={onPrinter} title="Configurar la impresora">🖨️</button>}
-          </div>
-        </div>
-      </aside>
-      <header className="shell-topbar">
-        <button className="shell-burger" onClick={() => setOpen(true)} title="Abrir menú">☰</button>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 12.5, fontWeight: 800, color: "#000", textTransform: "capitalize" }}>{dateLabel}</div>
-          {showBranch && <div style={{ fontSize: 10.5, fontWeight: 700, color: "#12A100" }}>📍 {branchName}</div>}
-        </div>
-        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 }}>
-          <button className="shell-search" onClick={() => { setPalette(true); setQ(""); setSel(0); }} title="Ir rápido a una sección (Ctrl + K)">
-            🔍 <span>Ir a…</span> <kbd>Ctrl K</kbd>
-          </button>
-          <TodayChip salesLog={salesLog} />
-        </div>
-      </header>
-      {palette && (
-        <div className="shell-pal-bg" onClick={() => setPalette(false)}>
-          <div className="shell-pal" onClick={(e) => e.stopPropagation()}>
-            <input
-              autoFocus
-              placeholder="¿A dónde quieres ir?  (Mesas, Caja, Clientes…)"
-              value={q}
-              onChange={(e) => { setQ(e.target.value); setSel(0); }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown") { e.preventDefault(); setSel((v) => Math.min(v + 1, Math.max(0, palResults.length - 1))); }
-                else if (e.key === "ArrowUp") { e.preventDefault(); setSel((v) => Math.max(v - 1, 0)); }
-                else if (e.key === "Enter" && palResults[sel]) { go(palResults[sel].id); setPalette(false); }
-              }}
-            />
-            <div style={{ maxHeight: "50vh", overflowY: "auto", padding: "6px 0" }}>
-              {palResults.length === 0 && <div style={{ padding: "14px 18px", fontSize: 13, color: "#5C7A3D" }}>Nada coincide con “{q}”.</div>}
-              {palResults.map((n, i) => {
-                const Icon = n.icon;
-                return (
-                  <button key={n.id} className={"shell-pal-item" + (i === sel ? " sel" : "")} onMouseEnter={() => setSel(i)} onClick={() => { go(n.id); setPalette(false); }}>
-                    <Icon size={18} /> <span style={{ flex: 1 }}>{n.label}</span>
-                    {view === n.id && <span style={{ fontSize: 10.5, color: "#12A100", fontWeight: 800 }}>● aquí</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-    </>
-  );
-}
-// Número que "corre" suavemente hasta su nuevo valor
-function CountUp({ value, format }) {
-  const target = Number(value) || 0;
-  const [shown, setShown] = useState(target);
-  const curRef = useRef(target);
-  useEffect(() => {
-    const from = curRef.current;
-    if (from === target) return undefined;
-    const t0 = performance.now();
-    const dur = 650;
-    let raf;
-    const tick = (t) => {
-      const p = Math.min(1, (t - t0) / dur);
-      const e = 1 - Math.pow(1 - p, 3);
-      const cur = p >= 1 ? target : from + (target - from) * e;
-      curRef.current = cur;
-      setShown(cur);
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target]);
-  return <>{format ? format(shown) : Math.round(shown)}</>;
-}
-// Lluvia de confeti (se usa al alcanzar la meta de ventas)
-function fireConfetti() {
-  try {
-    const colors = ["#12A100", "#E8862E", "#F2C14E", "#D1453A", "#5BFF8A", "#ffffff"];
-    const wrap = document.createElement("div");
-    wrap.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden";
-    for (let i = 0; i < 80; i++) {
-      const p = document.createElement("span");
-      const size = 6 + Math.random() * 7;
-      p.style.cssText = `position:absolute;top:-24px;left:${Math.random() * 100}%;width:${size}px;height:${size * 1.6}px;background:${colors[i % colors.length]};border-radius:2px;transform:rotate(${Math.random() * 360}deg);animation:confettiFall ${2.4 + Math.random() * 1.8}s ${Math.random() * 0.7}s cubic-bezier(.2,.7,.3,1) forwards`;
-      wrap.appendChild(p);
-    }
-    document.body.appendChild(wrap);
-    setTimeout(() => wrap.remove(), 5400);
-  } catch (e) {}
-}
-// Pantalla de carga con la marca del restaurante
-function SplashScreen() {
-  return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", background: "linear-gradient(160deg, #F2ECD8, #FBF7EA)", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap');
-        @keyframes splashBar { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
-        @keyframes splashFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-      `}</style>
-      <div style={{ fontSize: 44, animation: "splashFloat 2.2s ease-in-out infinite" }}>🍴</div>
-      <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 26, color: "#E8862E", marginTop: 8 }}>El Sabor de lo Nuestro</div>
-      <div style={{ fontSize: 11, letterSpacing: 5, fontWeight: 800, color: "#000", marginTop: 4 }}>MASATEPE</div>
-      <div style={{ width: 150, height: 4, borderRadius: 10, background: "rgba(18,161,0,0.15)", marginTop: 22, overflow: "hidden" }}>
-        <div style={{ width: "40%", height: "100%", borderRadius: 10, background: "linear-gradient(90deg, #12A100, #E8862E)", animation: "splashBar 1.3s ease-in-out infinite" }} />
-      </div>
-      <div style={{ fontSize: 11.5, color: "#5C7A3D", marginTop: 12, fontWeight: 700 }}>Cargando el sistema…</div>
-    </div>
-  );
-}
-
-// Reloj en vivo + lo cobrado hoy (no cuenta fiados pendientes)
-function TodayChip({ salesLog }) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const iv = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(iv);
-  }, []);
-  const todayKey = now.toDateString();
-  const todays = (salesLog || []).filter((x) => new Date(x.time).toDateString() === todayKey && !(x.method === "Fiado" && !x.fiadoPaid));
-  const total = todays.reduce((sum, x) => sum + (Number(x.total) || 0), 0);
-  return (
-    <span
-      title="Lo cobrado hoy (sin contar fiados pendientes)"
-      style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 14px", borderRadius: 20, border: "1px solid rgba(18,161,0,0.25)", background: "rgba(18,161,0,0.06)", fontWeight: 800, fontSize: 12, color: "#000" }}
-    >
-      <span>🕐 {now.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}</span>
-      <span style={{ width: 1, height: 14, background: "rgba(18,161,0,0.3)" }} />
-      <span style={{ color: "#12A100" }}>Hoy <CountUp value={total} format={money} /></span>
-      <span style={{ color: "#5C7A3D", fontWeight: 700 }}>{todays.length} {todays.length === 1 ? "venta" : "ventas"}</span>
-    </span>
-  );
-}
-
-// Si una pantalla falla, el sistema no se queda en blanco: muestra opciones para continuar.
-class ErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { error: null, k: 0 };
-  }
-  static getDerivedStateFromError(error) {
-    return { error };
-  }
-  componentDidCatch(error, info) {
-    try { console.error("Error en el sistema:", error, info); } catch (e) {}
-  }
-  render() {
-    if (this.state.error) {
-      return (
-        <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, background: "#F2ECD8", fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
-          <div style={{ maxWidth: 380, width: "100%", background: "#FBF7EA", border: "1px solid rgba(18,161,0,0.2)", borderRadius: 20, padding: 26, textAlign: "center", boxShadow: "0 18px 40px rgba(0,0,0,0.18)" }}>
-            <div style={{ fontSize: 40 }}>🛠️</div>
-            <div style={{ fontWeight: 800, fontSize: 18, color: "#000", marginTop: 6 }}>Algo falló en esta pantalla</div>
-            <div style={{ fontSize: 12.5, color: "#5C7A3D", marginTop: 6, lineHeight: 1.45 }}>
-              Tus ventas y pedidos están guardados. Toca Reintentar; si sigue igual, recarga la página.
-            </div>
-            <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
-              <button onClick={() => this.setState({ error: null, k: this.state.k + 1 })} style={{ flex: 1, padding: 12, borderRadius: 12, border: "1px solid rgba(18,161,0,0.3)", background: "#fff", fontWeight: 800, cursor: "pointer" }}>Reintentar</button>
-              <button onClick={() => window.location.reload()} style={{ flex: 1, padding: 12, borderRadius: 12, border: "none", background: "linear-gradient(135deg, #D1453A, #E8862E)", color: "#fff", fontWeight: 800, cursor: "pointer" }}>Recargar</button>
-            </div>
-            <div style={{ fontSize: 10, color: "#8a7a63", marginTop: 12, wordBreak: "break-word" }}>{String((this.state.error && this.state.error.message) || this.state.error)}</div>
-          </div>
-        </div>
-      );
-    }
-    return <React.Fragment key={this.state.k}>{this.props.children}</React.Fragment>;
-  }
-}
 export default function App() {
-  return (
-    <ErrorBoundary>
-      <AppInner />
-    </ErrorBoundary>
-  );
-}
-function AppInner() {
   const [state, setState] = useState(initialState());
   const [loaded, setLoaded] = useState(false);
   const [branchId, setBranchId] = useState(() => localStorage.getItem("sucursalId") || null);
@@ -598,14 +294,6 @@ function AppInner() {
   const [audioReady, setAudioReady] = useState(false);
   const [notifPermission, setNotifPermission] = useState(() => (typeof Notification !== "undefined" ? Notification.permission : "unsupported"));
   const skipNextPoll = useRef(false);
-  const chargeGuardRef = useRef({}); // evita cobrar dos veces la misma cuenta por un doble toque
-  useEffect(() => {
-    // Mantiene lista la impresora directa (QZ) para que imprimir sea inmediato
-    warmUpPrinter();
-    const iv = setInterval(warmUpPrinter, 60000);
-    window.addEventListener("focus", warmUpPrinter);
-    return () => { clearInterval(iv); window.removeEventListener("focus", warmUpPrinter); };
-  }, []);
   const lastUpdatedRef = useRef(null); // updated_at (ms) de la última versión que este dispositivo ya tiene
   const initRef = useRef(false);
   const audioCtxRef = useRef(null);
@@ -953,7 +641,7 @@ function AppInner() {
       ? payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method || "Efectivo", amount: Math.round((Number(p.amount) * total / paidSum) * 100) / 100 }))
       : [];
     const sale = {
-      id: Date.now(), folio: nextFolio(salesLog), kind: "encargo", ref: e.customer,
+      id: Date.now(), folio: salesLog.length + 1, kind: "encargo", ref: e.customer,
       items: e.items && e.items.length ? e.items : [{ menuId: `encargo-${e.id}`, name: e.description || "Encargo especial", price: total, qty: 1 }],
       subtotal: total, discountAmount: 0, discountLabel: null, total, tip: 0,
       method: finalMethod, splitPayments, bank: (finalMethod === "Tarjeta" || finalMethod === "Transferencia") && settleBank ? settleBank : null,
@@ -1081,21 +769,11 @@ function AppInner() {
       }));
     }
   }
-  function closeTicket(kind, id, method, discount, tip, itemMenuIds, bank, fiadoPersonName, cashGivenAmount) {
-    const guardKey = `${kind}:${id}:${itemMenuIds && itemMenuIds.length ? itemMenuIds.join(",") : "all"}`;
-    const guardNow = Date.now();
-    if (chargeGuardRef.current[guardKey] && guardNow - chargeGuardRef.current[guardKey] < 2500) return;
-    chargeGuardRef.current[guardKey] = guardNow;
+  function closeTicket(kind, id, method, discount, tip, itemMenuIds, bank, fiadoPersonName) {
     const disc = discount && discount.value > 0 ? discount : null;
     const tipAmount = Number(tip) || 0;
     const bankInfo = (method === "Tarjeta" || method === "Transferencia") && bank ? bank : null;
     const fiadoInfo = method === "Fiado" ? { fiadoPerson: (fiadoPersonName || "").trim(), fiadoPaid: false } : {};
-    // Efectivo: guarda con cuánto pagó el cliente y el vuelto para que salgan en el recibo
-    const cashGivenNum = cashGivenAmount === undefined || cashGivenAmount === null || cashGivenAmount === "" ? null : Number(cashGivenAmount);
-    function cashInfoFor(due) {
-      if (method !== "Efectivo" || cashGivenNum === null || !isFinite(cashGivenNum) || cashGivenNum < due) return {};
-      return { paidWith: cashGivenNum, changeGiven: cashGivenNum - due };
-    }
     function computeTotal(items) {
       const sub = orderTotal(items);
       if (!disc) return { subtotal: sub, discountAmount: 0, total: sub };
@@ -1110,7 +788,7 @@ function AppInner() {
       const remainingItems = splitting ? t.items.filter((it) => !itemMenuIds.includes(it.menuId)) : [];
       if (!chargedItems.length) return;
       const { subtotal, discountAmount, total } = computeTotal(chargedItems);
-      const sale = { id: Date.now(), folio: nextFolio(salesLog), kind: "mesa", ref: `Mesa ${t.id}${splitting ? " (parte)" : ""}`, items: chargedItems, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
+      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "mesa", ref: `Mesa ${t.id}${splitting ? " (parte)" : ""}`, items: chargedItems, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, time: new Date().toISOString() };
       const invResult = deductInventoryForSale(chargedItems);
       const next = {
         ...state,
@@ -1126,7 +804,7 @@ function AppInner() {
       const d = deliveries.find((d) => d.id === id);
       if (!d.items.length) return;
       const { subtotal, discountAmount, total } = computeTotal(d.items);
-      const sale = { id: Date.now(), folio: nextFolio(salesLog), kind: "delivery", ref: d.customer, phone: d.phone, items: d.items, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
+      const sale = { id: Date.now(), folio: salesLog.length + 1, kind: "delivery", ref: d.customer, phone: d.phone, items: d.items, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, time: new Date().toISOString() };
       const invResult = deductInventoryForSale(d.items);
       const next = {
         ...state,
@@ -1283,34 +961,20 @@ function AppInner() {
   function setSalesGoal(amount) {
     persist({ ...state, salesGoal: Number(amount) || 0 });
   }
-  // Una venta vive en dos listas (turno/reportes e historial permanente): al borrarla se quita de las dos,
-  // así desaparece también de la Meta, el Corte de caja, Reportes, Historial y el total de hoy.
-  function voidSales(ids) {
-    if (adminUnlocked !== "Dueño/Administrador") {
-      window.alert("Solo el Dueño/Administrador puede borrar ventas.");
-      return;
-    }
-    const set = new Set((ids || []).map((x) => String(x)));
-    persist({
-      ...state,
-      sales: sales.filter((x) => !set.has(String(x.id))),
-      salesLog: salesLog.filter((x) => !set.has(String(x.id))),
-    });
-  }
   function deleteSale(id) {
-    voidSales([id]);
+    persist({ ...state, sales: sales.filter((s) => s.id !== id) });
   }
   function markFiadoAsPaid(id, method, bank) {
     persist(markFiadoPaid(state, id, method, bank));
   }
   function deleteSalesLogEntry(id) {
-    voidSales([id]);
+    persist({ ...state, salesLog: salesLog.filter((s) => s.id !== id) });
   }
   function deleteExpensesLogEntry(id) {
-    persist({ ...state, expenses: expenses.filter((e) => e.id !== id), expensesLog: expensesLog.filter((e) => e.id !== id) });
+    persist({ ...state, expensesLog: expensesLog.filter((e) => e.id !== id) });
   }
   function deleteExpense(id) {
-    persist({ ...state, expenses: expenses.filter((e) => e.id !== id), expensesLog: expensesLog.filter((e) => e.id !== id) });
+    persist({ ...state, expenses: expenses.filter((e) => e.id !== id) });
   }
   function clearDay(dayStr) {
     persist({
@@ -1343,13 +1007,13 @@ function AppInner() {
   ];
   const kiosk = !!new URLSearchParams(window.location.search).get("pantalla");
   if (!branchesLoaded) {
-    return <SplashScreen />;
+    return <div style={{ padding: 40, textAlign: "center", color: "#8a7a63" }}>Cargando…</div>;
   }
   if (!branchId) {
     return <BranchPicker branches={branches} onPick={pickBranch} onCreate={createBranch} />;
   }
   if (!loaded) {
-    return <SplashScreen />;
+    return <div style={{ padding: 40, textAlign: "center", color: "#8a7a63" }}>Cargando…</div>;
   }
   const SHELL_INK = "#F2ECD8";
   const SHELL_CARD = "#FBF7EA";
@@ -1358,30 +1022,12 @@ function AppInner() {
   const SHELL_AMBER = "#E8862E";
   const SHELL_CREAM = "#000000";
   const SHELL_MUTED = "#5C7A3D";
-  const navBadgeCount = (navId) => {
-    if (navId === "cocina") {
-      const act = (x) => x.kitchenStatus === "pendiente" || x.kitchenStatus === "preparando";
-      return tables.filter(act).length + deliveries.filter(act).length;
-    }
-    if (navId === "caja") {
-      return tables.filter((t) => t.items.length > 0).length + deliveries.filter((d) => d.items.length > 0 && d.kitchenStatus !== "entregado").length;
-    }
-    return 0;
-  };
   const SHELL_LINE = "rgba(18,161,0,0.14)";
   const currentBranchName = (branches.find((b) => b.id === branchId) || {}).name || RESTAURANT_NAME;
-  const handleSoundClick = () => {
-    if (!audioCtxRef.current) {
-      try { audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)(); setAudioReady(true); } catch (e) {}
-    } else if (audioCtxRef.current.state === "suspended") {
-      audioCtxRef.current.resume();
-    }
-    playReadyBeep();
-  };
   return (
-    <div className={!kiosk && view !== "menutv" ? "shell-outer" : ""} style={{
+    <div style={{
       fontFamily: "'Plus Jakarta Sans', Arial, sans-serif",
-      background: view === "menutv" ? "#FFF8ED" : "linear-gradient(160deg, #F7F2E6 0%, #EEF4E8 50%, #F7F2E6 100%)",
+      background: view === "menutv" ? "#FFF8ED" : `linear-gradient(160deg, ${SHELL_INK} 0%, #1a130d 55%, ${SHELL_INK} 100%)`,
       color: view === "menutv" ? "#000000" : SHELL_CREAM,
       ...(view === "menutv" ? { position: "fixed", inset: 0, overflow: "hidden", display: "flex", flexDirection: "column" } : { minHeight: "100vh" }),
     }}>
@@ -1401,28 +1047,6 @@ function AppInner() {
           button:not(:disabled):hover { filter: brightness(1.07); }
           button:not(:disabled):active { transform: scale(0.95); filter: brightness(0.97); }
           button:disabled { cursor: default; }
-          /* --- Pulido premium global --- */
-          html { scroll-behavior: smooth; }
-          body { font-family: 'Plus Jakarta Sans', Arial, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
-          ::selection { background: rgba(18,161,0,0.22); }
-          * { scrollbar-width: thin; scrollbar-color: rgba(18,161,0,0.35) transparent; }
-          *::-webkit-scrollbar { width: 8px; height: 8px; }
-          *::-webkit-scrollbar-thumb { background: rgba(18,161,0,0.3); border-radius: 10px; }
-          *::-webkit-scrollbar-track { background: transparent; }
-          input, select, textarea { transition: border-color 0.15s ease, box-shadow 0.15s ease; }
-          input:focus, select:focus, textarea:focus { outline: none; border-color: #12A100 !important; box-shadow: 0 0 0 3px rgba(18,161,0,0.18); }
-          button:focus-visible { outline: 2px solid #12A100; outline-offset: 2px; }
-          button { touch-action: manipulation; }
-          input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-          input[type=number] { -moz-appearance: textfield; }
-          @keyframes shellViewIn { from { opacity: 0; } to { opacity: 1; } }
-          .shell-view { animation: shellViewIn 0.3s ease; }
-          @keyframes shellBadgePop { 0% { transform: scale(0.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
-          .shell-badge { animation: shellBadgePop 0.35s ease; }
-          @keyframes confettiFall { to { transform: translateY(108vh) rotate(760deg); } }
-          @media (prefers-reduced-motion: reduce) {
-            *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
-          }
         `}</style>
       )}
       {readyToast && (
@@ -1457,27 +1081,117 @@ function AppInner() {
         {audioReady ? "🔊" : "🔇"}
       </button>
       {!kiosk && view !== "menutv" && (
-        <ShellChrome
-          nav={nav}
-          view={view}
-          onNav={setView}
-          badgeCount={navBadgeCount}
-          connError={connError}
-          connStatus={connStatus}
-          lastSync={lastSync}
-          audioReady={audioReady}
-          onSound={handleSoundClick}
-          notifPermission={notifPermission}
-          onNotif={requestNotifPermission}
-          adminUnlocked={adminUnlocked}
-          onBackup={downloadBackup}
-          onPrinter={() => setPrinterModalOpen(true)}
-          branchName={currentBranchName}
-          showBranch={branches.length > 1}
-          salesLog={salesLog}
-        />
+        <>
+          <div style={{
+            background: connError ? "rgba(193,39,45,0.15)" : "rgba(46,125,50,0.12)",
+            borderBottom: `1px solid ${connError ? "rgba(193,39,45,0.3)" : "rgba(46,125,50,0.2)"}`,
+            color: connError ? "#C0392B" : "#2E7D32", fontSize: 11, fontWeight: 700,
+            padding: "5px 14px", textAlign: "center", flexShrink: 0, letterSpacing: 0.3,
+          }}>
+            {connError ? `⚠️ ${connStatus}: ${connError}` : `✅ ${connStatus}${lastSync ? " · última sync " + lastSync.toLocaleTimeString("es-NI") : ""}`}
+          </div>
+          <div style={{
+            background: `linear-gradient(160deg, ${SHELL_INK}, ${SHELL_CARD})`, borderBottom: `1px solid ${SHELL_LINE}`,
+            padding: "16px 22px 12px", flexShrink: 0, position: "relative", overflow: "hidden",
+          }}>
+            <div style={{ position: "absolute", top: -50, right: -40, width: 160, height: 160, borderRadius: "50%", background: "radial-gradient(circle, rgba(18,161,0,0.09), transparent 70%)", pointerEvents: "none" }} />
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 14, position: "relative" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 26 }}>🍔🍗</span>
+                <div>
+                  <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 18, color: SHELL_CREAM, letterSpacing: 0.2, lineHeight: 1.1 }}>
+                    {RESTAURANT_NAME}
+                  </div>
+                  {branches.length > 1 && (
+                    <div style={{ fontSize: 10.5, color: SHELL_GOLD, fontWeight: 700, marginTop: 2 }}>📍 {currentBranchName}</div>
+                  )}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {notifPermission !== "unsupported" && notifPermission !== "granted" && (
+                  <button
+                    onClick={requestNotifPermission}
+                    title="Activar notificaciones del sistema para pedidos nuevos y listos"
+                    className="shell-nav-btn"
+                    style={{
+                      display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_GOLD}`,
+                      cursor: "pointer", fontWeight: 700, fontSize: 12, background: "rgba(18,161,0,0.1)", color: SHELL_GOLD,
+                    }}
+                  >
+                    🔔 Activar notificaciones
+                  </button>
+                )}
+                {notifPermission === "granted" && (
+                  <span title="Las notificaciones del sistema están activas" style={{ display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`, fontWeight: 700, fontSize: 12, color: "#2E7D32" }}>
+                    🔔 Notificaciones activas
+                  </span>
+                )}
+                {adminUnlocked && (
+                  <button
+                    onClick={downloadBackup}
+                    title="Descargar una copia de todos los datos de esta sucursal"
+                    className="shell-nav-btn"
+                    style={{
+                      display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`,
+                      cursor: "pointer", fontWeight: 700, fontSize: 12, background: "transparent", color: SHELL_MUTED,
+                    }}
+                  >
+                    💾 Respaldo
+                  </button>
+                )}
+                {adminUnlocked && (
+                  <button
+                    onClick={() => setPrinterModalOpen(true)}
+                    title="Configurar la impresora de recibos"
+                    className="shell-nav-btn"
+                    style={{
+                      display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`,
+                      cursor: "pointer", fontWeight: 700, fontSize: 12, background: "transparent", color: SHELL_MUTED,
+                    }}
+                  >
+                    🖨️ Impresora
+                  </button>
+                )}
+                <button
+                  onClick={() => { playReadyBeep(); }}
+                  title="Probar sonido"
+                  className="shell-nav-btn"
+                  style={{
+                    display: "flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 20, border: `1px solid ${SHELL_LINE}`,
+                    cursor: "pointer", fontWeight: 700, fontSize: 12, background: "rgba(18,161,0,0.04)", color: audioReady ? "#2E7D32" : SHELL_MUTED,
+                  }}
+                >
+                  {audioReady ? "🔊" : "🔇"} Probar sonido
+                </button>
+              </div>
+            </div>
+            <div className="shell-nav-scroll" style={{ display: "flex", gap: 7, overflowX: "auto", paddingBottom: 4, position: "relative" }}>
+              {nav.map((n) => {
+                const Icon = n.icon;
+                const active = view === n.id;
+                return (
+                  <button
+                    key={n.id}
+                    className="shell-nav-btn"
+                    onClick={() => setView(n.id)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 6, padding: "9px 15px", borderRadius: 10, cursor: "pointer",
+                      fontWeight: 700, fontSize: 12.5, flexShrink: 0,
+                      border: active ? `1px solid ${SHELL_GOLD}` : `1px solid ${SHELL_LINE}`,
+                      background: active ? `linear-gradient(135deg, ${SHELL_EMBER}, ${SHELL_AMBER})` : "rgba(18,161,0,0.03)",
+                      color: active ? "#fff" : SHELL_MUTED,
+                      boxShadow: active ? "0 6px 16px rgba(193,39,45,0.3)" : "none",
+                    }}
+                  >
+                    <Icon size={15} /> {n.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
       )}
-      <div key={view} className="shell-view" style={view === "menutv" ? { padding: 0, flex: 1, minHeight: 0, width: "100%", boxSizing: "border-box", overflow: "hidden" } : { padding: "24px 28px 70px", maxWidth: 1280, margin: "0 auto", color: "#000000" }}>
+      <div style={view === "menutv" ? { padding: 0, flex: 1, minHeight: 0, width: "100%", boxSizing: "border-box", overflow: "hidden" } : { padding: 20, maxWidth: 1100, margin: "0 auto", color: "#000000" }}>
         {view === "mesas" && (
           <MesasView
             tables={tables}
@@ -1497,7 +1211,7 @@ function AppInner() {
           (adminUnlocked ? (
             <>
               <LockNowButton onLock={() => setAdminUnlocked(null)} unlockedBy={adminUnlocked} />
-              <CajaView canVoid={adminUnlocked === "Dueño/Administrador"} onVoidSales={voidSales} salesLog={salesLog} tables={tables} deliveries={deliveries} sales={sales} expenses={expenses} employees={employees} cashSessions={cashSessions} onOpenSession={openCashSession} onCloseSession={closeCashSession} onCharge={closeTicket} onAddExpense={addExpense} onDeleteExpense={deleteExpense} pin={pin} onChangePin={(p) => persist({ ...state, pin: p })} salesGoal={salesGoal} onSetGoal={setSalesGoal} />
+              <CajaView tables={tables} deliveries={deliveries} sales={sales} expenses={expenses} employees={employees} cashSessions={cashSessions} onOpenSession={openCashSession} onCloseSession={closeCashSession} onCharge={closeTicket} onAddExpense={addExpense} onDeleteExpense={deleteExpense} pin={pin} onChangePin={(p) => persist({ ...state, pin: p })} salesGoal={salesGoal} onSetGoal={setSalesGoal} />
             </>
           ) : (
             <PinGate pin={pin} employees={employees} onUnlock={(name) => setAdminUnlocked(name)} title="Caja protegida" subtitle="Ingresá el PIN para abrir la caja" />
@@ -1564,7 +1278,8 @@ function AppInner() {
           ) : (
             <PinGate pin={pin} employees={employees} onUnlock={(name) => setAdminUnlocked(name)} title="Reportes globales" subtitle="Ingresá el PIN para ver todas las sucursales" />
           ))}
-        {view === "menutv" && <MenuBoardView promotions={promotions} menuItems={menuItems} menuCats={menuCats} kiosk={kiosk} tvShowPromos={state.tvShowPromos} onManage={() => setTvManagerOpen(true)} />}
+        {view === "menutv" && state.tvStyle !== "clasico" && <MenuBoardLimpio promotions={promotions} menuItems={menuItems} menuCats={menuCats} kiosk={kiosk} tvShowPromos={state.tvShowPromos} onManage={() => setTvManagerOpen(true)} />}
+        {view === "menutv" && state.tvStyle === "clasico" && <MenuBoardView promotions={promotions} menuItems={menuItems} menuCats={menuCats} kiosk={kiosk} tvShowPromos={state.tvShowPromos} onManage={() => setTvManagerOpen(true)} />}
       </div>
       {activeTable && (
         <OrderModal
@@ -1628,6 +1343,8 @@ function AppInner() {
           menuItems={menuItems}
           menuCats={menuCats}
           tvShowPromos={state.tvShowPromos}
+          tvStyle={state.tvStyle}
+          onSetStyle={(v) => persist({ ...state, tvStyle: v })}
           onUpdateCategory={updateMenuCategory}
           onUpdateItem={updateMenuItem}
           onSetShowPromos={setTvShowPromos}
@@ -1988,7 +1705,6 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
   const libres = tables.filter((t) => t.items.length === 0).length;
   const ocupadas = tables.length - libres;
   const floorTotal = tables.reduce((sum, t) => sum + orderTotal(t.items), 0);
-  const occPct = tables.length ? Math.round((ocupadas / tables.length) * 100) : 0;
   const tableToRemove = tables.find((t) => t.id === confirmRemoveId);
   const fallbackSection = sections[0]?.name || "Salón Principal";
   const toneOf = (t) => tableTone(t.kitchenStatus, t.items.length > 0);
@@ -2004,10 +1720,10 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
   };
   const ghostBtn = { display: "flex", alignItems: "center", gap: 7, padding: "9px 15px", borderRadius: 12, cursor: "pointer", fontWeight: 700, fontSize: 12.5, border: `1px solid ${UI.line}`, background: "#fff", color: UI.text, fontFamily: "inherit" };
   const stats = [
-    { label: "Mesas", num: tables.length, icon: "🍽️", dot: "#14210F" },
-    { label: "Ocupadas", num: ocupadas, icon: "🔥", dot: UI.red },
-    { label: "Libres", num: libres, icon: "✅", dot: UI.green },
-    { label: "En mesa ahora", num: floorTotal, fmt: money, icon: "💰", dot: UI.amber },
+    { label: "Mesas", value: tables.length, dot: UI.text },
+    { label: "Ocupadas", value: ocupadas, dot: UI.red },
+    { label: "Libres", value: libres, dot: UI.green },
+    { label: "En mesa ahora", value: money(floorTotal), dot: UI.amber },
   ];
   const chips = [
     { id: "todas", label: "Todas", n: tables.length },
@@ -2028,16 +1744,9 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
         .mz-btn:hover { background: #F5F7F2 !important; }
       `}</style>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12, marginBottom: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <svg width="62" height="62" viewBox="0 0 60 60" style={{ flexShrink: 0 }}>
-            <circle cx="30" cy="30" r="25" fill="none" stroke={UI.soft} strokeWidth="7" />
-            <circle cx="30" cy="30" r="25" fill="none" stroke={occPct > 80 ? UI.red : occPct > 50 ? UI.amber : UI.green} strokeWidth="7" strokeLinecap="round" strokeDasharray={`${(occPct / 100) * 157.08} 157.08`} transform="rotate(-90 30 30)" style={{ transition: "stroke-dasharray 0.7s ease, stroke 0.4s ease" }} />
-            <text x="30" y="34.5" textAnchor="middle" fontSize="13" fontWeight="800" fill={UI.text}>{occPct}%</text>
-          </svg>
-          <div>
-            <h2 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: -0.5 }}>Mesas</h2>
-            <div style={{ fontSize: 13, color: UI.muted, marginTop: 2 }}>{RESTAURANT_NAME} · {ocupadas} de {tables.length} ocupadas</div>
-          </div>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: -0.5 }}>Mesas</h2>
+          <div style={{ fontSize: 13, color: UI.muted, marginTop: 2 }}>{RESTAURANT_NAME}</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="mz-btn" onClick={() => setManageMode((m) => !m)} style={{ ...ghostBtn, ...(manageMode ? { background: UI.greenTint, borderColor: UI.green, color: UI.greenDark } : {}) }}>
@@ -2051,15 +1760,11 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 16 }}>
         {stats.map((s) => (
-          <div key={s.label} style={{ position: "relative", overflow: "hidden", background: "#fff", border: `1px solid ${UI.line}`, borderRadius: 18, padding: "14px 16px", boxShadow: UI.shadow }}>
-            <div style={{ position: "absolute", right: -22, top: -22, width: 90, height: 90, borderRadius: "50%", background: s.dot, opacity: 0.09 }} />
-            <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 11 }}>
-              <span style={{ width: 38, height: 38, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, background: `linear-gradient(135deg, ${s.dot}22, ${s.dot}44)`, flexShrink: 0 }}>{s.icon}</span>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 11.5, fontWeight: 700, color: UI.muted }}>{s.label}</div>
-                <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.5, lineHeight: 1.15 }}><CountUp value={s.num} format={s.fmt} /></div>
-              </div>
+          <div key={s.label} style={{ background: "#fff", border: `1px solid ${UI.line}`, borderRadius: 16, padding: "12px 14px", boxShadow: UI.shadow }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, fontWeight: 600, color: UI.muted }}>
+              <span style={{ width: 8, height: 8, borderRadius: "50%", background: s.dot }} /> {s.label}
             </div>
+            <div style={{ fontSize: 22, fontWeight: 800, marginTop: 4, letterSpacing: -0.3 }}>{s.value}</div>
           </div>
         ))}
       </div>
@@ -2120,12 +1825,10 @@ function MesasView({ tables, sections, onOpen, onManageMenu, onAddTable, onRemov
                       onClick={() => (manageMode ? null : onOpen(t.id))}
                       style={{
                         display: "flex", flexDirection: "column", gap: 10, minHeight: 138, padding: 14, textAlign: "left", position: "relative", overflow: "hidden",
-                        background: t.items.length > 0 ? `linear-gradient(160deg, #fff 52%, ${tone.bg})` : "#fff", color: UI.text, fontFamily: "inherit", borderRadius: 18, cursor: manageMode ? "default" : "pointer",
+                        background: "#fff", color: UI.text, fontFamily: "inherit", borderRadius: 18, cursor: manageMode ? "default" : "pointer",
                         border: `1.5px solid ${tone.ring}`, boxShadow: UI.shadow,
                       }}
                     >
-                      <span style={{ position: "absolute", left: 0, right: 0, top: 0, height: 4, background: tone.dot, opacity: t.items.length > 0 ? 1 : 0.35 }} />
-                      <span style={{ position: "absolute", right: 10, bottom: -16, fontSize: 88, fontWeight: 900, lineHeight: 1, color: tone.dot, opacity: 0.07, pointerEvents: "none" }}>{t.id}</span>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: tone.bg, color: tone.fg, borderRadius: 999, padding: "4px 10px", fontSize: 11, fontWeight: 800 }}>
                           <span style={{ width: 7, height: 7, borderRadius: "50%", background: tone.dot }} /> {tone.label}
@@ -2447,7 +2150,7 @@ function MenuManagerModal({ menuItems, menuCats, onAddItem, onUpdateItem, onDele
     </div>
   );
 }
-function TvMenuManagerModal({ menuItems, menuCats, tvShowPromos, onUpdateCategory, onUpdateItem, onSetShowPromos, onClose }) {
+function TvMenuManagerModal({ tvStyle, onSetStyle, menuItems, menuCats, tvShowPromos, onUpdateCategory, onUpdateItem, onSetShowPromos, onClose }) {
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 75, padding: 16 }}>
       <div style={{ background: "#FFF8ED", borderRadius: 18, width: "100%", maxWidth: 640, maxHeight: "90vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 20px 50px rgba(0,0,0,0.4)" }}>
@@ -2464,6 +2167,11 @@ function TvMenuManagerModal({ menuItems, menuCats, tvShowPromos, onUpdateCategor
             <label style={{ display: "flex", alignItems: "center", cursor: "pointer" }}>
               <input type="checkbox" checked={tvShowPromos !== false} onChange={(e) => onSetShowPromos(e.target.checked)} style={{ width: 18, height: 18 }} />
             </label>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
+            {[["limpio", "⬜ Estilo limpio"], ["clasico", "🎬 Estilo clásico"]].map(([id, label]) => (
+              <button key={id} onClick={() => onSetStyle(id)} style={{ flex: 1, padding: 10, borderRadius: 10, cursor: "pointer", fontWeight: 800, background: "#fff", border: (tvStyle === "clasico" ? "clasico" : "limpio") === id ? "2px solid #E8862E" : "1px solid #E5D9C3" }}>{label}</button>
+            ))}
           </div>
           {menuCats.map((c) => {
             const items = menuItems.filter((m) => m.cat === c.name);
@@ -3690,11 +3398,6 @@ function GoalBar({ sales, salesGoal, onSetGoal }) {
   const todayTotal = sales.filter((s) => new Date(s.time).toDateString() === today).reduce((sum, s) => sum + s.total, 0);
   const pct = salesGoal > 0 ? Math.min(100, Math.round((todayTotal / salesGoal) * 100)) : 0;
   const reached = salesGoal > 0 && todayTotal >= salesGoal;
-  const prevReachedRef = useRef(reached);
-  useEffect(() => {
-    if (reached && !prevReachedRef.current) fireConfetti();
-    prevReachedRef.current = reached;
-  }, [reached]);
   if (!salesGoal || editing) {
     return (
       <div style={{ background: "#fff", border: "2px dashed #E8862E", borderRadius: 14, padding: 16, marginBottom: 18, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -3788,7 +3491,7 @@ function CashKeypad({ value, onChange }) {
     </div>
   );
 }
-function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, expenses, employees, cashSessions, onOpenSession, onCloseSession, onCharge, onAddExpense, onDeleteExpense, pin, onChangePin, salesGoal, onSetGoal }) {
+function CajaView({ tables, deliveries, sales, expenses, employees, cashSessions, onOpenSession, onCloseSession, onCharge, onAddExpense, onDeleteExpense, pin, onChangePin, salesGoal, onSetGoal }) {
   const abiertas = [
     ...tables.filter((t) => t.items.length > 0).map((t) => ({ kind: "table", id: t.id, label: `Mesa ${t.id}`, ...t })),
     ...deliveries.filter((d) => d.items.length > 0 && d.kitchenStatus !== "entregado").map((d) => ({ kind: "delivery", id: d.id, label: `${d.customer}`, ...d })),
@@ -3806,9 +3509,6 @@ function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, e
   const [evenSplitN, setEvenSplitN] = useState({});
   const [showPinSettings, setShowPinSettings] = useState(false);
   const [accountTab, setAccountTab] = useState("todas");
-  const [cuentaOpen, setCuentaOpen] = useState(null); // key de la cuenta que se está mostrando al cliente (solo pantalla)
-  const [cuentaShown, setCuentaShown] = useState({}); // cuentas que ya se le mostraron al cliente
-  const [reprintSale, setReprintSale] = useState(null); // recibo anterior abierto desde "Últimos recibos"
   const grandTotal = abiertas.reduce((sum, o) => sum + orderTotal(o.items), 0);
   const INK = "#F2ECD8";
   const CARD = "#FBF7EA";
@@ -3928,7 +3628,6 @@ function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, e
         </div>
       )}
       <GoalBar sales={sales} salesGoal={salesGoal} onSetGoal={onSetGoal} />
-      <RecentReceiptsPanel sales={sales} salesLog={salesLog} canVoid={canVoid} onVoid={onVoidSales} onView={(sale) => setReprintSale({ ...sale, reprint: true })} />
       <CorteCaja sales={sales} expenses={expenses} employees={employees} cashSessions={cashSessions} onOpenSession={onOpenSession} onCloseSession={onCloseSession} onAddExpense={onAddExpense} onDeleteExpense={onDeleteExpense} />
       {abiertas.length === 0 && (
         <div style={{ textAlign: "center", padding: "60px 20px", color: MUTED, background: CARD, borderRadius: 20, border: `1px dashed ${LINE}` }}>
@@ -3986,8 +3685,6 @@ function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, e
           const hasDiscount = !isSplitting && finalTotal < total;
           const typeAccent = o.kind === "table" ? "#E8846B" : (o.type === "pickup" ? AMBER : BLUE);
           const typeIcon = o.kind === "table" ? "🍽️" : (o.type === "pickup" ? "🥡" : "🛵");
-          const dueForCash = finalTotal + (isSplitting ? 0 : (Number(tipValue[key]) || 0));
-          const cashShort = m === "Efectivo" && cashGiven[key] !== undefined && cashGiven[key] !== "" && Number(cashGiven[key]) < dueForCash;
           function toggleItem(menuId) {
             setSplitSelected((s) => {
               const cur = s[key] || [];
@@ -4001,23 +3698,7 @@ function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, e
                   <span style={{ width: 34, height: 34, borderRadius: 10, background: `${typeAccent}22`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>{typeIcon}</span>
                   <span style={{ color: CREAM, fontWeight: 700, fontSize: 15.5, fontFamily: "'Fraunces', serif" }}>{o.label}</span>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-                  <button
-                    onClick={() => { setCuentaOpen(key); setCuentaShown((st) => ({ ...st, [key]: true })); }}
-                    title="Mostrar la cuenta al cliente (no imprime ni cobra)"
-                    style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 800, cursor: "pointer", padding: "5px 12px", borderRadius: 20, border: `1.5px solid ${cuentaShown[key] ? GOLD : AMBER}`, background: cuentaShown[key] ? "rgba(18,161,0,0.12)" : "rgba(232,134,46,0.10)", color: cuentaShown[key] ? GOLD : AMBER }}
-                  >
-                    {cuentaShown[key] ? "✓ Cuenta mostrada" : "🧾 Ver cuenta"}
-                  </button>
-                  <button
-                    onClick={() => { printCuentaTicket(o, getDiscount(key), tipValue[key]); setCuentaShown((st) => ({ ...st, [key]: true })); }}
-                    title="Imprimir la cuenta para el cliente (no cobra ni cierra la mesa)"
-                    style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 800, cursor: "pointer", padding: "5px 12px", borderRadius: 20, border: `1.5px solid ${GOLD}`, background: "rgba(18,161,0,0.10)", color: GOLD }}
-                  >
-                    🖨️ Imprimir cuenta
-                  </button>
-                  <span style={{ color: GOLD, fontSize: 11, fontWeight: 700, letterSpacing: 0.5, background: "rgba(18,161,0,0.10)", padding: "4px 11px", borderRadius: 20 }}>{o.items.reduce((s, it) => s + it.qty, 0)} ítems</span>
-                </div>
+                <span style={{ color: GOLD, fontSize: 11, fontWeight: 700, letterSpacing: 0.5, background: "rgba(18,161,0,0.10)", padding: "4px 11px", borderRadius: 20 }}>{o.items.reduce((s, it) => s + it.qty, 0)} ítems</span>
               </div>
               <div style={{ padding: 20 }}>
                 {o.kind === "table" && o.items.length > 1 && (
@@ -4249,8 +3930,8 @@ function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, e
                 })()}
                 {isSplitting ? (
                   <button
-                    disabled={selectedIds.length === 0 || cashShort || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
-                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, null, null, selectedIds, bank[key], fiadoPerson[key], cashGiven[key]); setCashGiven((s) => ({ ...s, [key]: "" })); setCuentaShown((s) => ({ ...s, [key]: false })); setSplitSelected((s) => ({ ...s, [key]: [] })); setSplitMode((s) => ({ ...s, [key]: false })); }}
+                    disabled={selectedIds.length === 0 || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
+                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, null, null, selectedIds, bank[key], fiadoPerson[key]); setSplitSelected((s) => ({ ...s, [key]: [] })); setSplitMode((s) => ({ ...s, [key]: false })); }}
                     className="caja-charge-btn"
                     style={{ width: "100%", padding: 15, border: "none", borderRadius: 14, background: selectedIds.length ? `linear-gradient(135deg, ${BLUE}, #2A5FB0)` : "rgba(18,161,0,0.08)", color: "#fff", fontWeight: 800, cursor: selectedIds.length ? "pointer" : "not-allowed", fontSize: 14.5, letterSpacing: 0.3 }}
                   >
@@ -4258,17 +3939,17 @@ function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, e
                   </button>
                 ) : (
                   <button
-                    disabled={cashShort || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
-                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, getDiscount(key), tipValue[key], undefined, bank[key], fiadoPerson[key], cashGiven[key]); setCashGiven((s) => ({ ...s, [key]: "" })); setCuentaShown((s) => ({ ...s, [key]: false })); }}
+                    disabled={((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())}
+                    onClick={() => { playChaChing(); onCharge(o.kind, o.id, m, getDiscount(key), tipValue[key], undefined, bank[key], fiadoPerson[key]); }}
                     className="caja-charge-btn"
                     style={{
                       width: "100%", padding: 15, border: "none", borderRadius: 14, color: "#fff", fontWeight: 800, fontSize: 14.5, letterSpacing: 0.3,
-                      background: (cashShort || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())) ? "rgba(18,161,0,0.08)" : (m === "Fiado" ? "linear-gradient(135deg, #E8862E, #D1453A)" : `linear-gradient(135deg, ${EMBER}, ${AMBER})`),
-                      cursor: (cashShort || ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())) ? "not-allowed" : "pointer",
+                      background: (((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())) ? "rgba(18,161,0,0.08)" : (m === "Fiado" ? "linear-gradient(135deg, #E8862E, #D1453A)" : `linear-gradient(135deg, ${EMBER}, ${AMBER})`),
+                      cursor: (((m === "Tarjeta" || m === "Transferencia") && !bank[key]) || (m === "Fiado" && !fiadoPerson[key]?.trim())) ? "not-allowed" : "pointer",
                       boxShadow: "0 8px 20px rgba(193,39,45,0.3)",
                     }}
                   >
-                    {cashShort ? `Faltan ${money(dueForCash - Number(cashGiven[key]))} para cobrar` : ((m === "Tarjeta" || m === "Transferencia") && !bank[key]) ? "Selecciona el banco" : (m === "Fiado" && !fiadoPerson[key]?.trim()) ? "Escribí a nombre de quién" : m === "Fiado" ? `📓 Dejar fiado${tipValue[key] ? ` (+${money(Number(tipValue[key]))} propina)` : ""}` : `✓ Cobrar y cerrar${tipValue[key] ? ` (+${money(Number(tipValue[key]))} propina)` : ""}`}
+                    {((m === "Tarjeta" || m === "Transferencia") && !bank[key]) ? "Selecciona el banco" : (m === "Fiado" && !fiadoPerson[key]?.trim()) ? "Escribí a nombre de quién" : m === "Fiado" ? `📓 Dejar fiado${tipValue[key] ? ` (+${money(Number(tipValue[key]))} propina)` : ""}` : `✓ Cobrar y cerrar${tipValue[key] ? ` (+${money(Number(tipValue[key]))} propina)` : ""}`}
                   </button>
                 )}
               </div>
@@ -4279,184 +3960,6 @@ function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, e
           </>
         );
       })()}
-      {reprintSale && <ReceiptModal sale={reprintSale} onClose={() => setReprintSale(null)} />}
-      {(() => {
-        const cuentaOrder = cuentaOpen ? abiertas.find((x) => x.kind + x.id === cuentaOpen) : null;
-        if (!cuentaOrder) return null;
-        return <CuentaPreviewModal o={cuentaOrder} discount={getDiscount(cuentaOpen)} tip={tipValue[cuentaOpen]} onClose={() => setCuentaOpen(null)} />;
-      })()}
-    </div>
-  );
-}
-// Últimos recibos: ver / reimprimir una venta y, solo el Dueño/Administrador, anular ventas (p. ej. pruebas).
-// Anular borra la venta de TODO el sistema: Caja, Meta, Reportes, Historial y total de hoy.
-function RecentReceiptsPanel({ sales, salesLog, canVoid, onVoid, onView }) {
-  const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState({});
-  const [confirming, setConfirming] = useState(false);
-  const INK = "#1a1410";
-  const ORANGE = "#E8862E";
-  const RED = "#D1453A";
-  const MUTED = "#5C7A3D";
-  const LINE = "rgba(18,161,0,0.18)";
-  const merged = {};
-  [...(salesLog || []), ...(sales || [])].forEach((x) => { merged[x.id] = x; });
-  const recent = Object.values(merged).sort((a2, b2) => new Date(b2.time) - new Date(a2.time)).slice(0, 25);
-  if (recent.length === 0) return null;
-  const chosen = recent.filter((x) => picked[x.id]);
-  const chosenTotal = chosen.reduce((sum, x) => sum + (Number(x.total) || 0), 0);
-  const todayKey = new Date().toDateString();
-  function pickToday() {
-    const next = {};
-    recent.forEach((x) => { if (new Date(x.time).toDateString() === todayKey) next[x.id] = true; });
-    setPicked(next);
-  }
-  function doVoid() {
-    onVoid(chosen.map((x) => x.id));
-    setPicked({});
-    setConfirming(false);
-  }
-  const smallBtn = { padding: "6px 12px", borderRadius: 20, fontWeight: 800, fontSize: 11.5, cursor: "pointer" };
-  return (
-    <div style={{ marginBottom: 18 }}>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", borderRadius: 12, border: `1px solid ${LINE}`, cursor: "pointer", fontWeight: 800, fontSize: 12.5, background: "#FBF7EA", color: INK }}
-      >
-        🧾 Últimos recibos ({recent.length}) <span style={{ color: MUTED, fontWeight: 700 }}>{open ? "▲" : "▼"}</span>
-      </button>
-      {open && (
-        <div style={{ marginTop: 8, background: "#FBF7EA", border: `1px solid ${LINE}`, borderRadius: 14, padding: "8px 14px" }}>
-          {canVoid ? (
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "4px 0 10px", borderBottom: `1px dashed ${LINE}` }}>
-              <button onClick={pickToday} style={{ ...smallBtn, border: `1.5px solid ${MUTED}`, background: "#fff", color: INK }}>Seleccionar las de hoy</button>
-              {chosen.length > 0 && <button onClick={() => setPicked({})} style={{ ...smallBtn, border: `1px solid ${LINE}`, background: "#fff", color: MUTED }}>Quitar selección</button>}
-              <button
-                disabled={chosen.length === 0}
-                onClick={() => setConfirming(true)}
-                style={{ ...smallBtn, marginLeft: "auto", border: "none", color: "#fff", background: `linear-gradient(135deg, ${RED}, ${ORANGE})`, opacity: chosen.length ? 1 : 0.4 }}
-              >
-                🗑️ Anular seleccionadas{chosen.length ? ` (${chosen.length} · ${money(chosenTotal)})` : ""}
-              </button>
-            </div>
-          ) : (
-            <div style={{ fontSize: 11, color: MUTED, fontWeight: 700, padding: "2px 0 8px" }}>🔒 Solo el Dueño/Administrador puede anular ventas.</div>
-          )}
-          {recent.map((sale, i) => (
-            <div key={sale.id || i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: i === recent.length - 1 ? "none" : `1px dashed ${LINE}`, flexWrap: "wrap", background: picked[sale.id] ? "rgba(209,69,58,0.07)" : "transparent" }}>
-              {canVoid && (
-                <input type="checkbox" checked={!!picked[sale.id]} onChange={(e) => setPicked((p) => ({ ...p, [sale.id]: e.target.checked }))} style={{ width: 18, height: 18, cursor: "pointer" }} />
-              )}
-              <div style={{ flex: 1, minWidth: 150 }}>
-                <div style={{ fontWeight: 800, fontSize: 13, color: INK }}>
-                  {sale.folio ? `#${String(sale.folio).padStart(5, "0")} · ` : ""}{sale.ref}
-                </div>
-                <div style={{ fontSize: 11, color: MUTED }}>
-                  {new Date(sale.time).toLocaleDateString("es-NI")} {new Date(sale.time).toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })} · {methodLabel(sale)}
-                </div>
-              </div>
-              <div style={{ fontWeight: 800, fontSize: 14, color: INK }}>{money(sale.total)}</div>
-              <button onClick={() => onView(sale)} style={{ ...smallBtn, border: `1.5px solid ${ORANGE}`, background: "rgba(232,134,46,0.10)", color: ORANGE }}>
-                Ver / Reimprimir
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {confirming && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(20,14,8,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 70, padding: 14 }}>
-          <div style={{ background: "#FBF7EA", borderRadius: 18, maxWidth: 380, width: "100%", padding: 22, textAlign: "center", boxShadow: "0 24px 60px rgba(0,0,0,0.45)" }}>
-            <div style={{ fontSize: 38 }}>🗑️</div>
-            <div style={{ fontWeight: 800, fontSize: 17, color: INK, marginTop: 4 }}>¿Anular {chosen.length} {chosen.length === 1 ? "venta" : "ventas"}?</div>
-            <div style={{ fontSize: 13, color: INK, marginTop: 8, lineHeight: 1.45 }}>
-              Se borrarán por <b>{money(chosenTotal)}</b> de todo el sistema: Caja, Meta de ventas, Reportes e Historial. <b>No se puede deshacer.</b>
-            </div>
-            <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
-              <button onClick={() => setConfirming(false)} style={{ flex: 1, padding: 12, borderRadius: 12, border: `1px solid ${LINE}`, background: "#fff", fontWeight: 800, cursor: "pointer" }}>Cancelar</button>
-              <button onClick={doVoid} style={{ flex: 1, padding: 12, borderRadius: 12, border: "none", background: `linear-gradient(135deg, ${RED}, ${ORANGE})`, color: "#fff", fontWeight: 800, cursor: "pointer" }}>Sí, borrar</button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-// Cuenta para que el cliente revise su consumo ANTES de pagar.
-// Solo se ve en pantalla: no imprime, no genera factura/folio, no cobra ni cierra la mesa.
-function CuentaPreviewModal({ o, discount, tip, onClose }) {
-  const INK = "#1a1410";
-  const ORANGE = "#E8862E";
-  const MUTED = "#8a7a63";
-  const LINE = "#E5D9C3";
-  const subtotal = orderTotal(o.items);
-  const dv = discount && discount.value > 0 ? discount : null;
-  const discountAmt = dv ? (dv.type === "percent" ? Math.round(subtotal * (dv.value / 100)) : Math.min(dv.value, subtotal)) : 0;
-  const tipAmt = Number(tip) || 0;
-  const total = Math.max(0, subtotal - discountAmt) + tipAmt;
-  const itemCount = o.items.reduce((s, it) => s + it.qty, 0);
-  const now = new Date();
-  const fecha = `${now.toLocaleDateString("es-NI")} ${now.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`;
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(20,14,8,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 12 }}>
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap');`}</style>
-      <div style={{ background: "#FBF7EA", borderRadius: 18, width: "100%", maxWidth: 420, maxHeight: "92vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 24px 60px rgba(0,0,0,0.45)", border: `1px solid ${LINE}`, fontFamily: "'Plus Jakarta Sans', Arial, sans-serif" }}>
-        <div style={{ display: "flex", justifyContent: "flex-end", padding: "8px 10px 0", flexShrink: 0 }}>
-          <button onClick={onClose} title="Cerrar" style={{ width: 30, height: 30, borderRadius: "50%", border: `1px solid ${LINE}`, background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", color: INK }}>
-            <X size={15} />
-          </button>
-        </div>
-        <div style={{ flex: 1, minHeight: 0, overflowY: "auto", WebkitOverflowScrolling: "touch", padding: "0 16px 14px" }}>
-          <div style={{ textAlign: "center", marginBottom: 12 }}>
-            <div style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 21, color: ORANGE, lineHeight: 1.15 }}>El Sabor de lo Nuestro</div>
-            <div style={{ fontSize: 10, letterSpacing: 4, fontWeight: 800, color: INK, marginTop: 3 }}>MASATEPE</div>
-            <div style={{ margin: "10px auto 0", display: "inline-block", background: INK, color: "#fff", fontWeight: 800, fontSize: 11, letterSpacing: 2, padding: "4px 14px", borderRadius: 20 }}>CUENTA</div>
-            <div style={{ fontSize: 12.5, color: INK, fontWeight: 800, marginTop: 8 }}>{o.label}</div>
-            <div style={{ fontSize: 11, color: MUTED, marginTop: 1 }}>{fecha} · {itemCount} {itemCount === 1 ? "artículo" : "artículos"}</div>
-          </div>
-          <div style={{ background: "#fff", border: `1px solid ${LINE}`, borderRadius: 12, padding: "6px 14px" }}>
-            {o.items.map((it, i) => (
-              <div key={`${it.menuId}-${i}`} style={{ padding: "8px 0", borderBottom: i === o.items.length - 1 ? "none" : `1px dashed ${LINE}` }}>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 8, color: INK }}>
-                  <span style={{ fontWeight: 800, color: ORANGE, minWidth: 26, fontSize: 14 }}>{it.qty}×</span>
-                  <span style={{ flex: 1, fontWeight: 700, fontSize: 14, lineHeight: 1.25 }}>{it.name}</span>
-                  <span style={{ fontWeight: 800, fontSize: 14, whiteSpace: "nowrap" }}>{money(it.price * it.qty)}</span>
-                </div>
-                {it.qty > 1 && <div style={{ fontSize: 10.5, color: MUTED, marginLeft: 34 }}>{money(it.price)} c/u</div>}
-                {it.notes && <div style={{ fontSize: 11, color: ORANGE, fontStyle: "italic", marginLeft: 34 }}>↳ {it.notes}</div>}
-              </div>
-            ))}
-          </div>
-          <div style={{ marginTop: 12, fontSize: 13, color: INK }}>
-            {(discountAmt > 0 || tipAmt > 0) && (
-              <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 2px" }}><span>Subtotal</span><span style={{ fontWeight: 700 }}>{money(subtotal)}</span></div>
-            )}
-            {discountAmt > 0 && (
-              <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 2px", color: "#D1453A" }}>
-                <span>Descuento ({dv.type === "percent" ? `${dv.value}%` : money(dv.value)})</span><span style={{ fontWeight: 700 }}>-{money(discountAmt)}</span>
-              </div>
-            )}
-            {tipAmt > 0 && (
-              <div style={{ display: "flex", justifyContent: "space-between", padding: "3px 2px" }}><span>Propina</span><span style={{ fontWeight: 700 }}>{money(tipAmt)}</span></div>
-            )}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8, padding: "12px 16px", borderRadius: 12, background: INK, color: "#fff" }}>
-              <span style={{ fontWeight: 800, letterSpacing: 2, fontSize: 12 }}>TOTAL A PAGAR</span>
-              <span style={{ fontFamily: "'Fraunces', serif", fontWeight: 600, fontSize: 24 }}>{money(total)}</span>
-            </div>
-          </div>
-          <div style={{ textAlign: "center", fontSize: 10.5, color: MUTED, fontStyle: "italic", marginTop: 12 }}>
-            Cuenta para revisión del cliente — aún no es un recibo ni factura.
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8, padding: 10, borderTop: `1px solid ${LINE}`, flexShrink: 0, background: "#FBF7EA" }}>
-          <button onClick={onClose} style={{ flex: 1, padding: 12, borderRadius: 10, border: `1px solid ${LINE}`, background: "#fff", cursor: "pointer", fontWeight: 800, fontSize: 14 }}>Cerrar</button>
-          <button
-            onClick={() => printCuentaTicket(o, discount, tip)}
-            style={{ flex: 1.4, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: 12, borderRadius: 10, border: "none", background: `linear-gradient(135deg, #D1453A, ${ORANGE})`, color: "#fff", fontWeight: 800, fontSize: 14, cursor: "pointer" }}
-          >
-            <Printer size={16} /> Imprimir cuenta
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
@@ -5533,6 +5036,99 @@ function PromoView({ promotions, onAdd, onDelete }) {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+// Menú TV estilo "limpio": fondo blanco, logo arriba, un producto a la vez y deslizamiento lateral.
+const TVL_SECONDS = 6;
+const LOGO_SRC = "data:image/png;base64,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";
+function MenuBoardLimpio({ promotions, menuItems, menuCats, kiosk, tvShowPromos, onManage }) {
+  const slides = [];
+  menuCats.forEach((cat) => {
+    if (cat.tvHidden === true) return;
+    const items = menuItems.filter((m) => m.active !== false && m.cat === cat.name);
+    if (!items.length) return;
+    const mode = cat.tvMode || "ambos";
+    slides.push({ key: "c-" + cat.name, type: "cat", cat });
+    const photos = mode === "lista" ? [] : items.filter((m) => m.photoUrl && m.tvSpotlightHidden !== true);
+    photos.forEach((item) => slides.push({ key: "i-" + item.id, type: "item", item, cat }));
+    const rest = mode === "video" ? [] : items.filter((m) => !photos.includes(m));
+    for (let i = 0; i < rest.length; i += 6) slides.push({ key: "l-" + cat.name + i, type: "list", cat, items: rest.slice(i, i + 6) });
+  });
+  if (tvShowPromos !== false && promotions && promotions.length) {
+    for (let i = 0; i < promotions.length; i += 5) slides.push({ key: "p-" + i, type: "list", cat: { name: "Promociones" }, items: promotions.slice(i, i + 5) });
+  }
+  const [pos, setPos] = useState({ cur: 0, prev: null });
+  useEffect(() => {
+    if (slides.length <= 1) return;
+    const iv = setInterval(() => setPos((p) => ({ prev: p.cur, cur: (p.cur + 1) % slides.length })), TVL_SECONDS * 1000);
+    return () => clearInterval(iv);
+  }, [slides.length]);
+
+  const orange = "#E8862E";
+  const ink = "#2B2118";
+  const display = { fontFamily: "'Oswald', sans-serif", textTransform: "uppercase", lineHeight: 1.1 };
+  const logo = (big) => (
+    <img src={LOGO_SRC} alt={RESTAURANT_NAME} style={{ display: "block", width: big ? "75cqmin" : "26cqmin" }} />
+  );
+  const priceTag = (value, label) => (
+    <div style={{ textAlign: "center" }}>
+      {label && <div style={{ background: ink, color: "#fff", borderRadius: "1.5cqmin", padding: "0.5cqmin 2cqmin", fontSize: "3cqmin", fontWeight: 800, marginBottom: "0.5cqmin" }}>{label}</div>}
+      <div style={{ ...display, color: orange, fontSize: "7cqmin", fontWeight: 600 }}>{money(value)}</div>
+    </div>
+  );
+
+  const render = (sl) => {
+    if (sl.type === "cat") return (
+      <>
+        {logo(true)}
+        <div style={{ ...display, color: ink, fontSize: "7cqmin", fontWeight: 600, marginTop: "5cqmin", textAlign: "center" }}>{sl.cat.name}</div>
+      </>
+    );
+    if (sl.type === "item") return (
+      <>
+        <img src={sl.item.photoUrl} alt={sl.item.name} style={{ height: "52cqh", maxWidth: "80%", objectFit: "contain", borderRadius: "3cqmin", mixBlendMode: "multiply" }} />
+        <div style={{ ...display, color: ink, fontSize: "8cqmin", fontWeight: 700, textAlign: "center", marginTop: "2cqmin", padding: "0 4cqw" }}>{sl.item.name}</div>
+        <div style={{ display: "flex", gap: "8cqmin", alignItems: "flex-end", marginTop: "1.5cqmin" }}>
+          {priceTag(sl.item.price, sl.item.price12 ? "6 pzas" : null)}
+          {sl.item.price12 ? priceTag(sl.item.price12, "12 pzas") : null}
+        </div>
+      </>
+    );
+    return (
+      <div style={{ width: "76%", marginTop: "8cqh" }}>
+        <div style={{ ...display, color: orange, fontSize: "7cqmin", fontWeight: 700, textAlign: "center", marginBottom: "3cqmin" }}>{sl.cat.name}</div>
+        {sl.items.map((m) => (
+          <div key={m.id} style={{ display: "flex", justifyContent: "space-between", gap: "3cqw", padding: "1.6cqmin 0", borderBottom: "1px solid #EEE7DC", ...display, fontSize: "4.5cqmin", color: ink }}>
+            <span>{m.name}</span>
+            <span style={{ color: orange, whiteSpace: "nowrap" }}>{money(m.price)}</span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const cur = slides[pos.cur % (slides.length || 1)];
+  const prev = pos.prev === null ? null : slides[pos.prev];
+  const layer = (sl, anim) => (
+    <div key={sl.key} style={{ position: "absolute", inset: 0, background: "#fff", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", animation: anim }}>
+      {render(sl)}
+    </div>
+  );
+
+  return (
+    <div style={{ position: "relative", width: "100%", height: "100%", overflow: "hidden", background: "#fff", containerType: "size", borderRadius: kiosk ? 0 : 16 }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=Fraunces:wght@600&display=swap');
+        @keyframes tvlIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        @keyframes tvlOut { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+      `}</style>
+      {prev && cur && prev.key !== cur.key && layer(prev, "tvlOut 0.8s ease-in-out both")}
+      {cur && layer(cur, "tvlIn 0.8s ease-in-out both")}
+      {(!cur || cur.type !== "cat") && <div style={{ position: "absolute", top: "3cqh", left: "3cqw", zIndex: 2 }}>{logo(false)}</div>}
+      {!kiosk && onManage && (
+        <button onClick={onManage} title="Editar Menú TV" style={{ position: "absolute", top: 12, right: 12, zIndex: 3, width: 36, height: 36, borderRadius: "50%", border: "1px solid #EEE7DC", background: "#fff", cursor: "pointer" }}>⚙️</button>
+      )}
     </div>
   );
 }
@@ -7650,10 +7246,8 @@ function thermalOpsForSale(sale, cols = THERMAL_COLS) {
   ctr("DE LO NUESTRO", { b: true, s: "2" });
   ctr("MASATEPE - MASAYA - NICARAGUA");
   add(sep);
-  ctr("RECIBO DE PAGO", { b: true });
   add(thermalAscii(fecha));
   if (sale.folio) add("Factura No. " + String(sale.folio).padStart(5, "0"), { b: true });
-  if (sale.reprint) ctr("*** REIMPRESION ***", { b: true });
   two(sale.ref || "", tipo, { b: true });
   add(sep);
   (sale.items || []).forEach((it) => {
@@ -7669,15 +7263,7 @@ function thermalOpsForSale(sale, cols = THERMAL_COLS) {
   two("TOTAL", money(sale.total), { b: true, s: "h" });
   add(dbl);
   two("Pago", methodLabel(sale));
-  if (sale.tip > 0) {
-    two("Propina", money(sale.tip));
-    two("TOTAL A PAGAR", money((sale.total || 0) + sale.tip), { b: true });
-  }
-  if (sale.paidWith != null) {
-    add(sep);
-    two("EFECTIVO RECIBIDO", money(sale.paidWith), { b: true });
-    two("VUELTO", money(sale.changeGiven || 0), { b: true });
-  }
+  if (sale.tip > 0) two("Propina", money(sale.tip));
   add(sep);
   ctr("GRACIAS POR SU COMPRA", { b: true });
   ctr("VUELVA PRONTO");
@@ -7798,7 +7384,7 @@ function printThermalLinesBrowser(lines) {
   setTimeout(() => {
     try { iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) {}
     setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 60000);
-  }, 120);
+  }, 300);
 }
 // --- Impresión directa ESC/POS: letras grandes, negrita, centrado ---
 function escposFromOps(ops, withCutter) {
@@ -7823,11 +7409,6 @@ function bytesToBase64(bytes) {
   return btoa(bin);
 }
 let qzLoadPromise = null;
-let qzConfigCache = {}; // impresora -> configuración ya resuelta (no se vuelve a buscar en cada impresión)
-let qzDownUntil = 0;    // si QZ falló hace poco, se imprime directo con el navegador sin volver a esperar
-function withTimeout(promise, ms, msg) {
-  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(msg)), ms))]);
-}
 function loadQZ() {
   if (typeof window !== "undefined" && window.qz) return Promise.resolve(window.qz);
   if (!qzLoadPromise) {
@@ -7841,44 +7422,13 @@ function loadQZ() {
   }
   return qzLoadPromise;
 }
-async function qzConnect(qz) {
-  if (qz.websocket.isActive()) return;
-  await withTimeout(qz.websocket.connect({ retries: 0, delay: 0 }), 3500, "QZ Tray no responde");
-}
-async function qzResolveConfig(qz, printerName) {
-  if (qzConfigCache[printerName]) return qzConfigCache[printerName];
-  let printer = await withTimeout(qz.printers.find(printerName), 4000, "no se encontró la impresora");
+async function printViaQZ(bytes, printerName) {
+  const qz = await loadQZ();
+  if (!qz.websocket.isActive()) await qz.websocket.connect({ retries: 1, delay: 1 });
+  let printer = await qz.printers.find(printerName);
   if (Array.isArray(printer)) printer = printer[0];
   const cfg = qz.configs.create(printer);
-  qzConfigCache[printerName] = cfg;
-  return cfg;
-}
-async function printViaQZ(bytes, printerName) {
-  const qz = await withTimeout(loadQZ(), 4000, "no se pudo cargar QZ Tray, revisa el internet");
-  await qzConnect(qz);
-  const cfg = await qzResolveConfig(qz, printerName);
-  await withTimeout(qz.print(cfg, [{ type: "raw", format: "command", flavor: "base64", data: bytesToBase64(bytes) }]), 8000, "la impresora tardó demasiado");
-}
-// Precalienta QZ al abrir el sistema (y lo mantiene vivo) para que la impresión sea instantánea
-async function warmUpPrinter() {
-  const cfg = getPrinterSettings();
-  if (cfg.mode !== "qz") return;
-  try {
-    const qz = await loadQZ();
-    await qzConnect(qz);
-    await qzResolveConfig(qz, cfg.printer);
-    qzDownUntil = 0;
-  } catch (e) {}
-}
-// Aviso corto que NO bloquea la pantalla (reemplaza al mensaje con botón Aceptar)
-function showPrintNotice(msg) {
-  try {
-    const el = document.createElement("div");
-    el.textContent = msg;
-    el.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:300;max-width:90vw;background:#14210F;color:#fff;padding:12px 18px;border-radius:14px;font:700 13px 'Plus Jakarta Sans',Arial,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,0.35);text-align:center";
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 5000);
-  } catch (e) {}
+  await qz.print(cfg, [{ type: "raw", format: "command", flavor: "base64", data: bytesToBase64(bytes) }]);
 }
 function getPrinterSettings() {
   let s = {};
@@ -7888,21 +7438,18 @@ function getPrinterSettings() {
 function savePrinterSettings(s) {
   try { localStorage.setItem("pos_printer_settings", JSON.stringify(s)); } catch (e) {}
 }
-// Punto único de impresión: directo por QZ si está activado; si falla, cae al navegador (sin ventanas que bloqueen).
+// Punto único de impresión: directo por QZ si está activado; si falla, cae al navegador.
 async function printThermalOps(ops, override, opts = {}) {
   if (typeof window !== "undefined" && window.__thermalCapture) { window.__thermalCapture(ops); return { ok: true, via: "test" }; }
   const cfg = override || getPrinterSettings();
-  if (cfg.mode === "qz" && (opts.silent || Date.now() >= qzDownUntil)) {
+  if (cfg.mode === "qz") {
     try {
       await printViaQZ(escposFromOps(ops, cfg.cut), cfg.printer);
-      qzDownUntil = 0;
       return { ok: true, via: "qz" };
     } catch (e) {
-      qzDownUntil = Date.now() + 45000; // no volver a esperar a QZ por un rato
-      qzConfigCache = {};
       const reason = (e && (e.message || String(e))) || "error desconocido";
       if (opts.silent) return { ok: false, via: "qz", error: reason };
-      showPrintNotice("Impresión directa no disponible (" + reason + "). Se imprimió con el navegador. Revisa que QZ Tray esté abierto.");
+      window.alert("No se pudo imprimir directo (" + reason + "). Se imprime con el navegador.\n\nRevisa que QZ Tray esté abierto (ícono junto al reloj).");
     }
   }
   printThermalLinesBrowser(linesFromOps(ops));
@@ -7910,52 +7457,6 @@ async function printThermalOps(ops, override, opts = {}) {
 }
 function printHtml58(html) { return printThermalOps(opsFromLines(htmlToThermalLines(html))); }
 function printThermalReceipt(sale) { return printThermalOps(thermalOpsForSale(sale)); }
-
-// Ticket de la CUENTA para el cliente (antes de pagar): sin folio, no es factura, no cobra ni cierra la mesa.
-function thermalOpsForAccount(o, discount, tip, cols = THERMAL_COLS) {
-  const O = [];
-  const sep = "-".repeat(cols);
-  const dbl = "=".repeat(cols);
-  const add = (t, x = {}) => O.push({ t, a: "l", b: false, s: 0, ...x });
-  const ctr = (t, x = {}) => wrapText(thermalAscii(t), x.s === "2" ? Math.floor(cols / 2) : cols).forEach((l) => add(l, { a: "c", ...x }));
-  const two = (a2, b2, x = {}) => twoCols(thermalAscii(a2), thermalAscii(b2), cols).forEach((l) => add(l, x));
-  const items = o.items || [];
-  const subtotal = orderTotal(items);
-  const dv = discount && discount.value > 0 ? discount : null;
-  const discountAmt = dv ? (dv.type === "percent" ? Math.round(subtotal * (dv.value / 100)) : Math.min(dv.value, subtotal)) : 0;
-  const tipAmt = Number(tip) || 0;
-  const total = Math.max(0, subtotal - discountAmt) + tipAmt;
-  const d = new Date();
-  const fecha = `${d.toLocaleDateString("es-NI")} ${d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`;
-  const tipo = o.kind === "delivery" ? (o.type === "pickup" ? "PARA LLEVAR" : "DELIVERY") : "";
-  ctr("EL SABOR", { b: true, s: "2" });
-  ctr("DE LO NUESTRO", { b: true, s: "2" });
-  ctr("MASATEPE - MASAYA - NICARAGUA");
-  add(sep);
-  ctr("CUENTA", { b: true, s: "2" });
-  ctr("PRE-CUENTA - NO ES FACTURA");
-  add(sep);
-  add(thermalAscii(fecha));
-  two(o.label || "", tipo, { b: true });
-  add(sep);
-  items.forEach((it) => {
-    two(`${it.qty}x ${it.name}`, money(it.price * it.qty));
-    if (it.notes) wrapText(thermalAscii("> " + it.notes), cols - 2).forEach((x) => add("  " + x));
-  });
-  if (discountAmt > 0 || tipAmt > 0) {
-    add(sep);
-    two("Subtotal", money(subtotal));
-  }
-  if (discountAmt > 0) two("Descuento" + (dv.type === "percent" ? " (" + dv.value + "%)" : ""), "-" + money(discountAmt));
-  if (tipAmt > 0) two("Propina", money(tipAmt));
-  add(dbl);
-  two("TOTAL A PAGAR", money(total), { b: true, s: "h" });
-  add(dbl);
-  ctr("Revise su cuenta antes de pagar");
-  ctr("GRACIAS POR SU PREFERENCIA", { b: true });
-  return O;
-}
-function printCuentaTicket(o, discount, tip) { return printThermalOps(thermalOpsForAccount(o, discount, tip)); }
 function PrinterSettingsModal({ onClose }) {
   const initial = getPrinterSettings();
   const [mode, setMode] = useState(initial.mode);
@@ -8023,12 +7524,6 @@ function PrinterSettingsModal({ onClose }) {
 function ReceiptModal({ sale, onClose }) {
   const date = new Date(sale.time);
   const [contact, setContact] = useState(sale.phone || "");
-  const [autoPrint, setAutoPrint] = useState(() => { try { return localStorage.getItem("pos_autoprint") === "1"; } catch (e) { return false; } });
-  useEffect(() => {
-    // Si el cajero lo activó, el recibo sale impreso apenas se cobra (no en reimpresiones)
-    if (autoPrint && !sale.reprint) { try { printThermalReceipt(sale); } catch (e) {} }
-    // eslint-disable-next-line
-  }, []);
   const receiptText = [
     RESTAURANT_NAME,
     date.toLocaleString("es-NI"),
@@ -8039,8 +7534,6 @@ function ReceiptModal({ sale, onClose }) {
     ...(sale.discountAmount > 0 ? [`Subtotal: ${money(sale.subtotal)}`, `Descuento (${sale.discountLabel}): -${money(sale.discountAmount)}`] : []),
     `Total: ${money(sale.total)}`,
     `Pago: ${methodLabel(sale)}`,
-    ...(sale.tip > 0 ? [`Propina: ${money(sale.tip)}`, `Total a pagar: ${money((sale.total || 0) + sale.tip)}`] : []),
-    ...(sale.paidWith != null ? [`Recibido: ${money(sale.paidWith)}`, `Vuelto: ${money(sale.changeGiven || 0)}`] : []),
     "",
     "¡Gracias por su compra!",
   ].join("\n");
@@ -8061,6 +7554,7 @@ function ReceiptModal({ sale, onClose }) {
   const LINE = "#E5D9C3";
   return (
     <div
+      onClick={onClose}
       style={{ position: "fixed", inset: 0, background: "rgba(20,14,8,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 60, padding: 12 }}
     >
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Fraunces:wght@500;600&display=swap');`}</style>
@@ -8083,18 +7577,6 @@ function ReceiptModal({ sale, onClose }) {
               {thermalLinesForSale(sale).join("\n")}
             </pre>
           </div>
-          {sale.paidWith != null && (
-            <div style={{ display: "flex", gap: 8, padding: "0 12px 8px" }}>
-              <div style={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 10, background: "#fff", border: `1px solid ${LINE}` }}>
-                <div style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: 1, color: MUTED }}>RECIBIDO</div>
-                <div style={{ fontWeight: 800, fontSize: 16, color: INK }}>{money(sale.paidWith)}</div>
-              </div>
-              <div style={{ flex: 1, textAlign: "center", padding: "8px 6px", borderRadius: 10, background: "linear-gradient(135deg, #34D399, #059669)", color: "#fff" }}>
-                <div style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: 1, opacity: 0.9 }}>VUELTO</div>
-                <div style={{ fontWeight: 800, fontSize: 16 }}>{money(sale.changeGiven || 0)}</div>
-              </div>
-            </div>
-          )}
           <div style={{ padding: "4px 12px 10px" }}>
             <input
               placeholder="WhatsApp o correo (opcional)"
@@ -8110,14 +7592,6 @@ function ReceiptModal({ sale, onClose }) {
                 Correo
               </button>
             </div>
-            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11.5, color: MUTED, marginTop: 8, cursor: "pointer", fontWeight: 700 }}>
-              <input
-                type="checkbox"
-                checked={autoPrint}
-                onChange={(e) => { setAutoPrint(e.target.checked); try { localStorage.setItem("pos_autoprint", e.target.checked ? "1" : "0"); } catch (err) {} }}
-              />
-              Imprimir el recibo automáticamente al cobrar
-            </label>
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, padding: 10, borderTop: `1px solid ${LINE}`, flexShrink: 0, background: "#FBF7EA" }}>
