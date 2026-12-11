@@ -1133,7 +1133,7 @@ function AppInner() {
       const d = deliveries.find((d) => d.id === id);
       if (!d.items.length) return;
       const { subtotal, discountAmount, total } = computeTotal(itemsWithFee(d));
-      const sale = { id: Date.now(), folio: nextFolio(salesLog), kind: "delivery", ref: d.customer, phone: d.phone, items: itemsWithFee(d), subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
+      const sale = { id: Date.now(), folio: nextFolio(salesLog), kind: "delivery", ref: d.customer, phone: d.phone, address: d.address || "", dType: d.type, deliveryFee: d.type === "pickup" ? 0 : (Number(d.deliveryFee) || 0), items: itemsWithFee(d), subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
       const invResult = deductInventoryForSale(d.items);
       const next = {
         ...state,
@@ -1607,7 +1607,7 @@ function AppInner() {
           onCancelOrder={() => { cancelOrder("delivery", activeDelivery); setActiveDelivery(null); }}
           extraBar={(() => {
             const dd = deliveries.find((x) => x.id === activeDelivery);
-            return dd && dd.type !== "pickup" ? <DeliveryFeeBar fee={dd.deliveryFee || 0} itemsTotal={orderTotal(dd.items)} onSet={(v) => setDeliveryFee(dd.id, v)} /> : null;
+            return dd ? <DeliveryFeeBar showFee={dd.type !== "pickup"} fee={dd.deliveryFee || 0} itemsTotal={orderTotal(dd.items)} onSet={(v) => setDeliveryFee(dd.id, v)} canPrint={dd.items.length > 0} onPrint={() => printDeliveryTicket(dd)} /> : null;
           })()}
           onClose={() => setActiveDelivery(null)}
         />
@@ -5459,8 +5459,8 @@ function NewDeliveryModal({ onCreate, onClose, pickupCount }) {
     </div>
   );
 }
-// Barra para poner cuánto se cobra por el envío (se suma al total de la cuenta, la precuenta y el recibo)
-function DeliveryFeeBar({ fee, itemsTotal, onSet }) {
+// Barra del pedido de Delivery: costo del envío (se suma al total) y botón para imprimir el pedido
+function DeliveryFeeBar({ showFee, fee, itemsTotal, onSet, canPrint, onPrint }) {
   const [txt, setTxt] = useState(fee ? String(fee) : "");
   useEffect(() => { setTxt(fee ? String(fee) : ""); }, [fee]);
   const commit = (v) => {
@@ -5471,24 +5471,38 @@ function DeliveryFeeBar({ fee, itemsTotal, onSet }) {
   const chip = { padding: "6px 12px", borderRadius: 999, border: `1px solid ${UI.line}`, background: "#fff", color: UI.text, fontWeight: 800, fontSize: 12, cursor: "pointer", fontFamily: "inherit" };
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 18px", background: UI.soft, borderBottom: `1px solid ${UI.line}`, flexShrink: 0 }}>
-      <span style={{ fontWeight: 800, fontSize: 13 }}>🛵 Costo del envío</span>
-      <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#fff", border: `1.5px solid ${UI.line}`, borderRadius: 12, padding: "4px 10px" }}>
-        <span style={{ fontWeight: 800, color: UI.muted }}>C$</span>
-        <input
-          type="number"
-          inputMode="decimal"
-          min="0"
-          placeholder="0"
-          value={txt}
-          onChange={(e) => setTxt(e.target.value)}
-          onBlur={() => commit(txt)}
-          onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}
-          style={{ width: 78, border: "none", outline: "none", fontSize: 16, fontWeight: 800, background: "transparent", fontFamily: "inherit", boxShadow: "none" }}
-        />
-      </div>
-      {[20, 30, 50].map((v) => <button key={v} onClick={() => commit(v)} style={chip}>C$ {v}</button>)}
-      <button onClick={() => commit(0)} style={{ ...chip, color: UI.muted }}>Sin envío</button>
-      <span style={{ marginLeft: "auto", fontSize: 12.5, fontWeight: 800 }}>Total con envío: {money(itemsTotal + (Number(fee) || 0))}</span>
+      {showFee ? (
+        <>
+          <span style={{ fontWeight: 800, fontSize: 13 }}>🛵 Costo del envío</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#fff", border: `1.5px solid ${UI.line}`, borderRadius: 12, padding: "4px 10px" }}>
+            <span style={{ fontWeight: 800, color: UI.muted }}>C$</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              placeholder="0"
+              value={txt}
+              onChange={(e) => setTxt(e.target.value)}
+              onBlur={() => commit(txt)}
+              onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}
+              style={{ width: 78, border: "none", outline: "none", fontSize: 16, fontWeight: 800, background: "transparent", fontFamily: "inherit", boxShadow: "none" }}
+            />
+          </div>
+          {[20, 30, 50].map((v) => <button key={v} onClick={() => commit(v)} style={chip}>C$ {v}</button>)}
+          <button onClick={() => commit(0)} style={{ ...chip, color: UI.muted }}>Sin envío</button>
+        </>
+      ) : (
+        <span style={{ fontWeight: 800, fontSize: 13 }}>🥡 Para llevar</span>
+      )}
+      <button
+        onClick={onPrint}
+        disabled={!canPrint}
+        title={canPrint ? "Imprimir el pedido" : "Agrega productos para poder imprimir"}
+        style={{ ...chip, marginLeft: "auto", display: "flex", alignItems: "center", gap: 6, background: canPrint ? UI.green : UI.soft, color: canPrint ? "#fff" : UI.muted, border: "none", opacity: canPrint ? 1 : 0.6 }}
+      >
+        <Printer size={14} /> Imprimir pedido
+      </button>
+      {showFee && <span style={{ fontSize: 12.5, fontWeight: 800 }}>Total con envío: {money(itemsTotal + (Number(fee) || 0))}</span>}
     </div>
   );
 }
@@ -5992,6 +6006,8 @@ function MenuBoardView({ promotions, menuItems, menuCats, kiosk, tvShowPromos, o
   );
 }
 function HistorialView({ salesLog, expensesLog, payments, onDeleteSale, onDeleteExpense }) {
+  const localDay = (iso) => { const dt = new Date(iso); return new Date(dt - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const [expDay, setExpDay] = useState(() => localDay(new Date().toISOString()));
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [expandedSale, setExpandedSale] = useState(null);
@@ -6010,6 +6026,19 @@ function HistorialView({ salesLog, expensesLog, payments, onDeleteSale, onDelete
   const filteredExpenses = expensesLog.filter((e) => inRange(e.time)).slice().reverse();
   const totalIncome = filteredSales.reduce((sum, s) => sum + s.total, 0);
   const totalSpent = filteredExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+  // Deliverys (sin "para llevar") y lo que se cobró de envío
+  const isDeliverySale = (x) => x.kind === "delivery" && x.dType !== "pickup" && !String(x.ref || "").startsWith("Para llevar");
+  const feeOf = (x) => (x.deliveryFee != null ? Number(x.deliveryFee) : (x.items || []).filter((i) => i.isFee).reduce((sum, i) => sum + i.price * i.qty, 0));
+  const deliverySales = filteredSales.filter(isDeliverySale);
+  const deliveryFeesTotal = deliverySales.reduce((sum, x) => sum + feeOf(x), 0);
+  const deliveryTotalSold = deliverySales.reduce((sum, x) => sum + x.total, 0);
+  // Gastos de un día (hora local)
+  const dayExpenses = expensesLog.filter((e) => localDay(e.time) === expDay).slice().sort((a, b) => new Date(b.time) - new Date(a.time));
+  const dayExpensesTotal = dayExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+  const dayByCat = {};
+  dayExpenses.forEach((e) => { const k = e.category || "Otro"; dayByCat[k] = (dayByCat[k] || 0) + Number(e.amount); });
+  const todayLocal = localDay(new Date().toISOString());
+  const yesterdayLocal = localDay(new Date(Date.now() - 86400000).toISOString());
   const [qYear, qMonth] = quincenaMonth.split("-").map(Number);
   const lastDay = new Date(qYear, qMonth, 0).getDate();
   function sumInDayRange(list, dayStart, dayEnd, key) {
@@ -6150,6 +6179,72 @@ function HistorialView({ salesLog, expensesLog, payments, onDeleteSale, onDelete
         <div style={statCard}><div style={statLabel}>Gastos totales</div><div style={{ ...statValue, color: "#D1453A" }}>{money(totalSpent)}</div></div>
         <div style={statCard}><div style={statLabel}>Neto</div><div style={statValue}>{money(totalIncome - totalSpent)}</div></div>
         <div style={statCard}><div style={statLabel}>Ventas registradas</div><div style={statValue}>{filteredSales.length}</div></div>
+      </div>
+      <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 14, padding: 16, marginBottom: 20 }}>
+        <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 10 }}>🛵 Historial de deliverys <span style={{ fontWeight: 600, fontSize: 11, color: "#8a7a63" }}>(según el rango de fechas de arriba)</span></div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 12 }}>
+          <div style={statCard}><div style={statLabel}>Deliverys</div><div style={statValue}>{deliverySales.length}</div></div>
+          <div style={statCard}><div style={statLabel}>Envíos cobrados</div><div style={{ ...statValue, color: "#12A100" }}>{money(deliveryFeesTotal)}</div></div>
+          <div style={statCard}><div style={statLabel}>Vendido en delivery</div><div style={statValue}>{money(deliveryTotalSold)}</div></div>
+        </div>
+        {deliverySales.length === 0 ? (
+          <p style={{ color: "#8a7a63", fontSize: 13, margin: 0 }}>Sin deliverys en este rango.</p>
+        ) : (
+          <div style={{ maxHeight: 340, overflowY: "auto" }}>
+            {deliverySales.map((x) => (
+              <div key={x.id} style={{ padding: "9px 0", borderBottom: "1px dashed #E5D9C3", display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 800, fontSize: 13 }}>🛵 {x.ref}</div>
+                  <div style={{ fontSize: 11, color: "#8a7a63" }}>{new Date(x.time).toLocaleString("es-NI")}{x.address ? ` · ${x.address}` : ""}</div>
+                </div>
+                <div style={{ textAlign: "right", flexShrink: 0 }}>
+                  <div style={{ fontWeight: 800 }}>{money(x.total)}</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: feeOf(x) > 0 ? "#12A100" : "#8a7a63" }}>{feeOf(x) > 0 ? `Envío ${money(feeOf(x))}` : "Sin envío"}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div style={{ background: "#fff", border: "1px solid #E5D9C3", borderRadius: 14, padding: 16, marginBottom: 20 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+          <div style={{ fontWeight: 800, fontSize: 14 }}>💸 Gastos del día</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+            <button onClick={() => setExpDay(todayLocal)} style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "6px 12px", cursor: "pointer", border: "1px solid #E5D9C3", background: expDay === todayLocal ? "#12A100" : "#fff", color: expDay === todayLocal ? "#fff" : "#000" }}>Hoy</button>
+            <button onClick={() => setExpDay(yesterdayLocal)} style={{ fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "6px 12px", cursor: "pointer", border: "1px solid #E5D9C3", background: expDay === yesterdayLocal ? "#12A100" : "#fff", color: expDay === yesterdayLocal ? "#fff" : "#000" }}>Ayer</button>
+            <input type="date" value={expDay} onChange={(e) => e.target.value && setExpDay(e.target.value)} style={{ ...inp, maxWidth: 160 }} />
+          </div>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: 12 }}>
+          <div style={statCard}><div style={statLabel}>Total gastado</div><div style={{ ...statValue, color: "#D1453A" }}>-{money(dayExpensesTotal)}</div></div>
+          <div style={statCard}><div style={statLabel}>Gastos registrados</div><div style={statValue}>{dayExpenses.length}</div></div>
+        </div>
+        {Object.keys(dayByCat).length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+            {Object.entries(dayByCat).map(([cat, amt]) => {
+              const meta = expenseCatMeta(cat);
+              return <span key={cat} style={{ fontSize: 11.5, fontWeight: 700, padding: "4px 10px", borderRadius: 999, background: "#F7F2E6", border: "1px solid #E5D9C3" }}>{meta.icon} {meta.label.split(" /")[0]}: {money(amt)}</span>;
+            })}
+          </div>
+        )}
+        {dayExpenses.length === 0 ? (
+          <p style={{ color: "#8a7a63", fontSize: 13, margin: 0 }}>No hay gastos registrados ese día.</p>
+        ) : (
+          <div style={{ maxHeight: 320, overflowY: "auto" }}>
+            {dayExpenses.map((e) => {
+              const meta = expenseCatMeta(e.category);
+              return (
+                <div key={e.id} style={{ padding: "9px 0", borderBottom: "1px dashed #E5D9C3", display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>{meta.icon} {e.description}</div>
+                    <div style={{ fontSize: 11, color: "#8a7a63" }}>{new Date(e.time).toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })} · {meta.label}</div>
+                  </div>
+                  <strong style={{ color: "#D1453A", flexShrink: 0 }}>-{money(e.amount)}</strong>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
       <h3 style={{ fontSize: 13, textTransform: "uppercase", color: "#8a7a63" }}>Ventas</h3>
       <p style={{ fontSize: 11, color: "#8a7a63", marginTop: -6, marginBottom: 10 }}>Toca una venta para ver qué consumió exactamente el cliente.</p>
@@ -7999,7 +8094,7 @@ function ticketModelFromSale(sale) {
     footer: ["Gracias por su preferencia", "Vuelva pronto"],
   };
 }
-function ticketModelFromAccount(o, discount, tip) {
+function ticketModelFromAccount(o, discount, tip, extra = {}) {
   const items = o.items || [];
   const subtotal = orderTotal(items);
   const dv = discount && discount.value > 0 ? discount : null;
@@ -8007,7 +8102,8 @@ function ticketModelFromAccount(o, discount, tip) {
   const tipAmt = Number(tip) || 0;
   const d = new Date();
   return {
-    title: "PRECUENTA",
+    title: extra.title || "PRECUENTA",
+    extraLines: extra.lines || [],
     folio: "",
     reprint: false,
     fecha: `${d.toLocaleDateString("es-NI")}  ${d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`,
@@ -8019,11 +8115,11 @@ function ticketModelFromAccount(o, discount, tip) {
     discountLabel: dv && dv.type === "percent" ? dv.value + "%" : "",
     tip: tipAmt,
     total: Math.max(0, subtotal - discountAmt) + tipAmt,
-    totalLabel: "TOTAL A PAGAR",
+    totalLabel: extra.totalLabel || "TOTAL A PAGAR",
     method: null,
     paidWith: null,
     changeGiven: 0,
-    footer: ["Revise su consumo antes de pagar", "Gracias por su preferencia"],
+    footer: extra.footer || ["Revise su consumo antes de pagar", "Gracias por su preferencia"],
   };
 }
 async function renderTicketCanvas(m) {
@@ -8124,6 +8220,11 @@ async function renderTicketCanvas(m) {
   put(m.ref, PAD, y + 18, 700, 19, SANS);
   if (m.tipo) putR(m.tipo, R, y + 18, 700, 15, SANS);
   y += 30;
+  (m.extraLines || []).forEach((ln) => {
+    font(500, 15, SANS);
+    wrapLines(ln, W - PAD * 2).forEach((l2) => { put(l2, PAD, y + 12, 500, 15, SANS); y += 20; });
+  });
+  if ((m.extraLines || []).length) y += 4;
   dashed(y);
   y += 16;
 
@@ -8305,10 +8406,12 @@ function thermalOpsForAccount(o, discount, tip, cols = THERMAL_COLS) {
   const fecha = `${d.toLocaleDateString("es-NI")} ${d.toLocaleTimeString("es-NI", { hour: "2-digit", minute: "2-digit" })}`;
   const tipo = o.kind === "delivery" ? (o.type === "pickup" ? "PARA LLEVAR" : "DELIVERY") : "";
   header();
-  ctr("PRECUENTA", { b: true, s: "2" });
+  ctr(o.ticketTitle || "PRECUENTA", { b: true, s: "2" });
   add(dots);
   two("Fecha", fecha);
   two(o.label || "", tipo, { b: true });
+  if (o.phone) wrapText(thermalAscii("Tel: " + o.phone), cols).forEach((x) => add(x));
+  if (o.address) wrapText(thermalAscii("Dir: " + o.address), cols).forEach((x) => add(x));
   add(dots);
   itemLines(items);
   add(dots);
@@ -8320,10 +8423,25 @@ function thermalOpsForAccount(o, discount, tip, cols = THERMAL_COLS) {
   add(heavy);
   two("TOTAL A PAGAR", money(total), { b: true, s: "h" });
   add(heavy);
-  ctr("Revise antes de pagar");
+  ctr(o.ticketFooter || "Revise antes de pagar");
   ctr("Gracias por su preferencia", { b: true });
   ctr("-----  *  -----");
   return O;
+}
+// Ticket del pedido de Delivery / Para llevar: cliente, teléfono, dirección, productos, envío y total
+function printDeliveryTicket(d) {
+  const items = itemsWithFee(d);
+  if (!items.length) return null;
+  const isPickup = d.type === "pickup";
+  const lines = [];
+  if (d.phone) lines.push("Tel: " + d.phone);
+  if (d.address) lines.push("Dir: " + d.address);
+  const title = isPickup ? "PARA LLEVAR" : "PEDIDO A DOMICILIO";
+  const o = { kind: "delivery", type: d.type, label: d.customer, items, phone: d.phone, address: d.address, ticketTitle: title, ticketFooter: "Buen provecho" };
+  return printTicketModel(
+    ticketModelFromAccount(o, null, 0, { title, lines, totalLabel: "TOTAL", footer: ["Gracias por su preferencia", "Buen provecho"] }),
+    (ov, op) => printThermalOps(thermalOpsForAccount(o, null, 0), ov, op)
+  );
 }
 function printCuentaTicket(o, discount, tip) {
   return printTicketModel(ticketModelFromAccount(o, discount, tip), (ov, op) => printThermalOps(thermalOpsForAccount(o, discount, tip), ov, op));
