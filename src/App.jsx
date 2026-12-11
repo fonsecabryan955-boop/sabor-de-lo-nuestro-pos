@@ -8214,6 +8214,9 @@ function printImageBrowser(dataUrl) {
 async function printTicketModel(model, textFallback, override, opts = {}) {
   const cfg = override || getPrinterSettings();
   if (cfg.style === "text" && textFallback) return textFallback(override, opts);
+  // El ticket elegante es una imagen: el driver "Generic / Text Only" de Windows no imprime imágenes,
+  // así que por el navegador se usa el ticket de texto. La imagen solo sale con impresión directa (QZ).
+  if (cfg.mode !== "qz" && textFallback) return textFallback(override, opts);
   let canvas;
   try { canvas = await renderTicketCanvas(model); }
   catch (e) { return textFallback ? textFallback(override, opts) : { ok: false, via: "canvas", error: "no se pudo dibujar el ticket" }; }
@@ -8230,6 +8233,7 @@ async function printTicketModel(model, textFallback, override, opts = {}) {
       showPrintNotice("Impresión directa no disponible (" + reason + "). Se imprimió con el navegador. Revisa que QZ Tray esté abierto.");
     }
   }
+  if (textFallback) return textFallback(override, opts);
   printImageBrowser(canvas.toDataURL("image/png"));
   return { ok: true, via: "browser" };
 }
@@ -8314,7 +8318,7 @@ function PrinterSettingsModal({ onClose }) {
         {card("browser", "Por el navegador", "Usa el cuadro de impresión de Windows. No necesita instalar nada.")}
         <div style={{ fontSize: 12, fontWeight: 700, color: UI.muted, margin: "10px 0 6px" }}>Estilo del ticket</div>
         <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
-          {[["elegant", "✨ Elegante", "Letras finas, sello y recuadros"], ["text", "Texto", "Sencillo y muy rápido"]].map(([id, t, d]) => (
+          {[["elegant", "✨ Elegante", "Letras finas y sello. Solo con impresión directa (QZ Tray)"], ["text", "Texto", "Sencillo y muy rápido"]].map(([id, t, d]) => (
             <button key={id} onClick={() => setStyle(id)} style={{ flex: 1, textAlign: "left", padding: "10px 12px", borderRadius: 14, cursor: "pointer", fontFamily: "inherit", color: UI.text, border: `1.5px solid ${style === id ? UI.green : UI.line}`, background: style === id ? UI.greenTint : "#fff" }}>
               <div style={{ fontWeight: 800, fontSize: 13 }}>{t}</div>
               <div style={{ fontSize: 11.5, color: UI.muted, marginTop: 2 }}>{d}</div>
@@ -8354,7 +8358,8 @@ function ReceiptModal({ sale, onClose }) {
   const [ticketImg, setTicketImg] = useState(null);
   useEffect(() => {
     let alive = true;
-    if (getPrinterSettings().style !== "text") {
+    const ps = getPrinterSettings();
+    if (ps.style !== "text" && ps.mode === "qz") {
       renderTicketCanvas(ticketModelFromSale(sale)).then((cv) => { if (alive) setTicketImg(cv.toDataURL("image/png")); }).catch(() => {});
     }
     return () => { alive = false; };
