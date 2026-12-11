@@ -100,6 +100,13 @@ function money(n) {
 function nextFolio(log) {
   return (log || []).reduce((m, x) => Math.max(m, Number(x.folio) || 0), 0) + 1;
 }
+// Envío a domicilio: se guarda en el pedido (deliveryFee) y se suma como una línea más al cobrar e imprimir
+function itemsWithFee(d) {
+  const fee = Number(d.deliveryFee) || 0;
+  const base = d.items || [];
+  if (d.type === "pickup" || fee <= 0) return base;
+  return [...base, { menuId: "__envio__", name: "Envío a domicilio", price: fee, qty: 1, isFee: true }];
+}
 function orderTotal(items) {
   return items.reduce((sum, it) => sum + it.price * it.qty, 0);
 }
@@ -1125,8 +1132,8 @@ function AppInner() {
     } else {
       const d = deliveries.find((d) => d.id === id);
       if (!d.items.length) return;
-      const { subtotal, discountAmount, total } = computeTotal(d.items);
-      const sale = { id: Date.now(), folio: nextFolio(salesLog), kind: "delivery", ref: d.customer, phone: d.phone, items: d.items, subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
+      const { subtotal, discountAmount, total } = computeTotal(itemsWithFee(d));
+      const sale = { id: Date.now(), folio: nextFolio(salesLog), kind: "delivery", ref: d.customer, phone: d.phone, items: itemsWithFee(d), subtotal, discountAmount, discountLabel: disc ? (disc.type === "percent" ? `${disc.value}%` : money(disc.value)) : null, total, tip: tipAmount, method, bank: bankInfo, ...fiadoInfo, ...cashInfoFor(total + tipAmount), time: new Date().toISOString() };
       const invResult = deductInventoryForSale(d.items);
       const next = {
         ...state,
@@ -1139,6 +1146,9 @@ function AppInner() {
       setActiveDelivery(null);
       setReceiptFor(sale);
     }
+  }
+  function setDeliveryFee(id, fee) {
+    persist({ ...state, deliveries: deliveries.map((x) => (x.id === id ? { ...x, deliveryFee: Math.max(0, Number(fee) || 0) } : x)) });
   }
   function addExpense(exp) {
     const record = { id: Date.now(), ...exp, time: exp.time || new Date().toISOString() };
@@ -1595,6 +1605,10 @@ function AppInner() {
           onNote={(menuId, note) => setNote("delivery", activeDelivery, menuId, note)}
           onSend={() => sendToKitchen("delivery", activeDelivery)}
           onCancelOrder={() => { cancelOrder("delivery", activeDelivery); setActiveDelivery(null); }}
+          extraBar={(() => {
+            const dd = deliveries.find((x) => x.id === activeDelivery);
+            return dd && dd.type !== "pickup" ? <DeliveryFeeBar fee={dd.deliveryFee || 0} itemsTotal={orderTotal(dd.items)} onSet={(v) => setDeliveryFee(dd.id, v)} /> : null;
+          })()}
           onClose={() => setActiveDelivery(null)}
         />
       )}
@@ -2941,7 +2955,7 @@ function WingOptionsModal({ item, onConfirm, onClose }) {
     </div>
   );
 }
-function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCats, onAdd, onQty, onNote, onSend, onCancelOrder, onClose }) {
+function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCats, onAdd, onQty, onNote, onSend, onCancelOrder, onClose, extraBar }) {
   const activeItems = menuItems.filter((m) => m.active !== false);
   const catsWithItems = menuCats.filter((c) => activeItems.some((m) => m.cat === c.name));
   const allCatNames = promotions && promotions.length > 0 ? [...catsWithItems.map((c) => c.name), "Promociones"] : catsWithItems.map((c) => c.name);
@@ -3077,6 +3091,7 @@ function OrderModal({ title, items, kitchenStatus, promotions, menuItems, menuCa
             <button onClick={onClose} style={{ ...stepBtn, width: 38, height: 38 }}><X size={17} /></button>
           </div>
         </div>
+        {extraBar}
         {/* Categorías en celular: todas visibles, en varias filas */}
         {narrow && (
           <div style={{ background: "#fff", borderBottom: `1px solid ${UI.line}`, padding: "10px 12px", display: "flex", flexWrap: "wrap", gap: 6, flexShrink: 0, maxHeight: "34%", overflowY: "auto" }}>
@@ -3791,7 +3806,7 @@ function CashKeypad({ value, onChange }) {
 function CajaView({ canVoid, onVoidSales, salesLog, tables, deliveries, sales, expenses, employees, cashSessions, onOpenSession, onCloseSession, onCharge, onAddExpense, onDeleteExpense, pin, onChangePin, salesGoal, onSetGoal }) {
   const abiertas = [
     ...tables.filter((t) => t.items.length > 0).map((t) => ({ kind: "table", id: t.id, label: `Mesa ${t.id}`, ...t })),
-    ...deliveries.filter((d) => d.items.length > 0 && d.kitchenStatus !== "entregado").map((d) => ({ kind: "delivery", id: d.id, label: `${d.customer}`, ...d })),
+    ...deliveries.filter((d) => d.items.length > 0 && d.kitchenStatus !== "entregado").map((d) => ({ kind: "delivery", id: d.id, label: `${d.customer}`, ...d, items: itemsWithFee(d) })),
   ];
   const [method, setMethod] = useState({});
   const [bank, setBank] = useState({});
@@ -5277,7 +5292,7 @@ function DeliveryView({ deliveries, onNew, onOpen }) {
           {list.map((d) => {
             const st = statusStyle(d.kitchenStatus, d.items.length > 0);
             const canDispatch = showDispatch && d.kitchenStatus === "listo" && d.phone;
-            const orderTotalAmt = orderTotal(d.items);
+            const orderTotalAmt = orderTotal(itemsWithFee(d));
             return (
               <div key={d.id} onClick={() => onOpen(d.id)} style={{
                 cursor: "pointer", background: `linear-gradient(175deg, ${CARD}, ${CARD2})`, border: `1px solid ${LINE}`,
@@ -5394,6 +5409,7 @@ function NewDeliveryModal({ onCreate, onClose, pickupCount }) {
   const [customer, setCustomer] = useState("");
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
+  const [fee, setFee] = useState("");
   const valid = type === "delivery" ? customer && address : true;
   const INK = "#F2ECD8";
   const CARD = "#FBF7EA";
@@ -5407,7 +5423,7 @@ function NewDeliveryModal({ onCreate, onClose, pickupCount }) {
     if (type === "pickup") {
       onCreate({ type: "pickup", customer: `Para llevar #${pickupCount + 1}`, phone: "", address: "" });
     } else {
-      onCreate({ type: "delivery", customer, phone, address });
+      onCreate({ type: "delivery", customer, phone, address, deliveryFee: Math.max(0, Number(fee) || 0) });
     }
   }
   return (
@@ -5427,6 +5443,8 @@ function NewDeliveryModal({ onCreate, onClose, pickupCount }) {
             <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Ej: 8888 8888" style={{ width: "100%", padding: 10, borderRadius: 9, border: `1px solid ${LINE}`, background: "rgba(18,161,0,0.04)", color: CREAM, fontSize: 14, boxSizing: "border-box", marginBottom: 12 }} />
             <label style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: MUTED, marginBottom: 5 }}>Dirección</label>
             <input value={address} onChange={(e) => setAddress(e.target.value)} style={{ width: "100%", padding: 10, borderRadius: 9, border: `1px solid ${LINE}`, background: "rgba(18,161,0,0.04)", color: CREAM, fontSize: 14, boxSizing: "border-box" }} />
+            <label style={{ display: "block", fontSize: 11.5, fontWeight: 700, color: MUTED, margin: "12px 0 5px" }}>Costo del envío (C$) — déjalo vacío si no se cobra</label>
+            <input type="number" inputMode="decimal" min="0" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="Ej: 30" style={{ width: "100%", padding: 10, borderRadius: 9, border: `1px solid ${LINE}`, background: "rgba(18,161,0,0.04)", color: CREAM, fontSize: 14, boxSizing: "border-box" }} />
           </>
         ) : (
           <p style={{ fontSize: 13, color: MUTED, margin: "10px 0" }}>No se necesita ningún dato — solo confirma para crear el pedido.</p>
@@ -5438,6 +5456,39 @@ function NewDeliveryModal({ onCreate, onClose, pickupCount }) {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+// Barra para poner cuánto se cobra por el envío (se suma al total de la cuenta, la precuenta y el recibo)
+function DeliveryFeeBar({ fee, itemsTotal, onSet }) {
+  const [txt, setTxt] = useState(fee ? String(fee) : "");
+  useEffect(() => { setTxt(fee ? String(fee) : ""); }, [fee]);
+  const commit = (v) => {
+    const n = Math.max(0, Number(v) || 0);
+    setTxt(n ? String(n) : "");
+    if (n !== (Number(fee) || 0)) onSet(n);
+  };
+  const chip = { padding: "6px 12px", borderRadius: 999, border: `1px solid ${UI.line}`, background: "#fff", color: UI.text, fontWeight: 800, fontSize: 12, cursor: "pointer", fontFamily: "inherit" };
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 18px", background: UI.soft, borderBottom: `1px solid ${UI.line}`, flexShrink: 0 }}>
+      <span style={{ fontWeight: 800, fontSize: 13 }}>🛵 Costo del envío</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#fff", border: `1.5px solid ${UI.line}`, borderRadius: 12, padding: "4px 10px" }}>
+        <span style={{ fontWeight: 800, color: UI.muted }}>C$</span>
+        <input
+          type="number"
+          inputMode="decimal"
+          min="0"
+          placeholder="0"
+          value={txt}
+          onChange={(e) => setTxt(e.target.value)}
+          onBlur={() => commit(txt)}
+          onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }}
+          style={{ width: 78, border: "none", outline: "none", fontSize: 16, fontWeight: 800, background: "transparent", fontFamily: "inherit", boxShadow: "none" }}
+        />
+      </div>
+      {[20, 30, 50].map((v) => <button key={v} onClick={() => commit(v)} style={chip}>C$ {v}</button>)}
+      <button onClick={() => commit(0)} style={{ ...chip, color: UI.muted }}>Sin envío</button>
+      <span style={{ marginLeft: "auto", fontSize: 12.5, fontWeight: 800 }}>Total con envío: {money(itemsTotal + (Number(fee) || 0))}</span>
     </div>
   );
 }
@@ -7170,7 +7221,7 @@ function ReportesView({ sales, expenses, payments, salesLog, expensesLog, onAddE
   const filteredTodayExpenses = expLogFilterCat === "all" ? todayExpenses : todayExpenses.filter((e) => (e.category || "Otro") === expLogFilterCat);
   const byItem = useMemo(() => {
     const map = {};
-    todaySales.forEach((s) => s.items.forEach((it) => { map[it.name] = (map[it.name] || 0) + it.qty; }));
+    todaySales.forEach((s) => s.items.forEach((it) => { if (it.isFee) return; map[it.name] = (map[it.name] || 0) + it.qty; }));
     return Object.entries(map).sort((a, b) => b[1] - a[1]);
   }, [todaySales]);
   const maxItemQty = byItem.length > 0 ? byItem[0][1] : 1;
